@@ -56,7 +56,7 @@ function normalizePct(v: number | string | null | undefined): number | null {
   return Math.round(Math.min(100, Math.max(0, num)) * 10) / 10
 }
 
-async function getAdminProfile() {
+async function getProfile() {
   const supabase = await createServerSupabase()
   const {
     data: { user },
@@ -68,9 +68,12 @@ async function getAdminProfile() {
     .select('id, role')
     .eq('id', user.id)
     .single()
-  if (!profile) return null
-  if (profile.role !== 'admin' && profile.role !== 'super_admin') return null
-  return profile
+  // Chưa có dòng profiles vẫn coi là user thường (viewer) — khớp Header
+  return { id: user.id, role: (profile?.role as string | undefined) ?? 'viewer' }
+}
+
+function isAdminProfile(profile: { role: string } | null): boolean {
+  return profile?.role === 'admin' || profile?.role === 'super_admin'
 }
 
 async function getState(): Promise<BattleStateRow | null> {
@@ -83,12 +86,8 @@ async function getState(): Promise<BattleStateRow | null> {
   return (data as BattleStateRow | null) ?? null
 }
 
-async function ensureState(): Promise<BattleStateRow> {
-  const existing = await getState()
-  if (existing) return existing
-
-  const initial: BattleStateRow & { id: number } = {
-    id: 1,
+function defaultStateRow(): BattleStateRow {
+  return {
     status: 'setup',
     format: 5,
     rounds: 3,
@@ -97,6 +96,13 @@ async function ensureState(): Promise<BattleStateRow> {
     team1: defaultTeamNames(5, 'Thành viên 1.'),
     team2: defaultTeamNames(5, 'Thành viên 2.'),
   }
+}
+
+async function ensureState(): Promise<BattleStateRow> {
+  const existing = await getState()
+  if (existing) return existing
+
+  const initial: BattleStateRow & { id: number } = { id: 1, ...defaultStateRow() }
   const { data, error } = await supabaseAdmin
     .from('team_battle_state')
     .upsert(initial, { onConflict: 'id' })
@@ -106,8 +112,11 @@ async function ensureState(): Promise<BattleStateRow> {
   return data as BattleStateRow
 }
 
-async function loadPayload() {
-  const state = await ensureState()
+async function loadPayload(canEdit = false) {
+  // User thường chỉ xem: chưa có giải thì trả payload mặc định trong bộ nhớ,
+  // không INSERT dòng state mới (GET không được ghi dữ liệu).
+  const existing = await getState()
+  const state = existing ?? (canEdit ? await ensureState() : defaultStateRow())
   const { data: matches, error } = await supabaseAdmin
     .from('team_battle_matches')
     .select('round, side, attacker_idx, defender_idx, stars, pct')
@@ -132,15 +141,17 @@ async function loadPayload() {
       stars: m.stars,
       pct: m.pct === null ? null : Number(m.pct),
     })),
+    canEdit,
   }
 }
 
 export async function GET() {
-  const profile = await getAdminProfile()
-  if (!profile) return NextResponse.json({ error: 'Chỉ admin/super_admin mới có quyền' }, { status: 403 })
+  // Xem dữ liệu: mọi user đã đăng nhập (viewer/admin/super_admin) đều được xem.
+  const profile = await getProfile()
+  if (!profile) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 })
 
   try {
-    return NextResponse.json(await loadPayload())
+    return NextResponse.json(await loadPayload(isAdminProfile(profile)))
   } catch (err) {
     console.error('Get team battle error:', err)
     return NextResponse.json({ error: 'Lỗi tải dữ liệu giải đấu' }, { status: 500 })
@@ -148,8 +159,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const profile = await getAdminProfile()
-  if (!profile) return NextResponse.json({ error: 'Chỉ admin/super_admin mới có quyền thao tác' }, { status: 403 })
+  // Sửa dữ liệu: chỉ admin/super_admin (viewer gọi POST luôn bị 403).
+  const profile = await getProfile()
+  if (!isAdminProfile(profile)) return NextResponse.json({ error: 'Chỉ admin/super_admin mới có quyền thao tác' }, { status: 403 })
 
   try {
     const body = await request.json().catch(() => ({}))
@@ -164,7 +176,7 @@ export async function POST(request: Request) {
       if (delMatches) throw delMatches
       const { error: delState } = await supabaseAdmin.from('team_battle_state').delete().eq('id', 1)
       if (delState) throw delState
-      return NextResponse.json({ ok: true, ...(await loadPayload()) })
+      return NextResponse.json({ ok: true, ...(await loadPayload(true)) })
     }
 
     if (action === 'saveConfig') {
@@ -189,7 +201,7 @@ export async function POST(request: Request) {
         .update({ format, rounds: roundsCount, team1_name: team1Name, team2_name: team2Name, team1, team2, updated_at: new Date().toISOString() })
         .eq('id', 1)
       if (error) throw error
-      return NextResponse.json({ ok: true, ...(await loadPayload()) })
+      return NextResponse.json({ ok: true, ...(await loadPayload(true)) })
     }
 
     if (action === 'start') {
@@ -201,7 +213,7 @@ export async function POST(request: Request) {
         .update({ status: 'running', updated_at: new Date().toISOString() })
         .eq('id', 1)
       if (error) throw error
-      return NextResponse.json({ ok: true, ...(await loadPayload()) })
+      return NextResponse.json({ ok: true, ...(await loadPayload(true)) })
     }
 
     if (action === 'finish') {
@@ -213,7 +225,7 @@ export async function POST(request: Request) {
         .update({ status: 'finished', updated_at: new Date().toISOString() })
         .eq('id', 1)
       if (error) throw error
-      return NextResponse.json({ ok: true, ...(await loadPayload()) })
+      return NextResponse.json({ ok: true, ...(await loadPayload(true)) })
     }
 
     if (action === 'match') {
@@ -264,7 +276,7 @@ export async function POST(request: Request) {
         .from('team_battle_matches')
         .upsert(row, { onConflict: 'round,side,attacker_idx' })
       if (error) throw error
-      return NextResponse.json({ ok: true, ...(await loadPayload()) })
+      return NextResponse.json({ ok: true, ...(await loadPayload(true)) })
     }
 
     return NextResponse.json({ error: 'Hành động không hợp lệ' }, { status: 400 })

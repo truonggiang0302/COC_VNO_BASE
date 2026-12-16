@@ -180,16 +180,15 @@ export default function Header() {
                     Giải đấu CWL
                   </Link>
 
-                  {(user.role === 'admin' || user.role === 'super_admin') && (
-                    <Link
-                      href="/team-battle"
-                      onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-stone-300 transition-colors hover:bg-stone-800 hover:text-gold-400"
-                    >
-                      <Swords className="h-4 w-4" />
-                      Đấu tổ đội
-                    </Link>
-                  )}
+                  {/* Đấu tổ đội: user thường xem được, chỉ sửa khi là admin/super_admin */}
+                  <Link
+                    href="/team-battle"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-stone-300 transition-colors hover:bg-stone-800 hover:text-gold-400"
+                  >
+                    <Swords className="h-4 w-4" />
+                    Đấu tổ đội
+                  </Link>
 
                   {(user.role === 'admin' || user.role === 'super_admin') && (
                     <Link

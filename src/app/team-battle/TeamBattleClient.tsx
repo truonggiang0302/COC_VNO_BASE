@@ -43,6 +43,8 @@ interface BattlePayload {
   team1: string[]
   team2: string[]
   matches: MatchData[]
+  // Server quyết định: chỉ admin/super_admin mới sửa được (viewer chỉ xem)
+  canEdit?: boolean
 }
 
 interface MatchCell {
@@ -68,6 +70,7 @@ export default function TeamBattleClient() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [activeTab, setActiveTab] = useState(0)
+  const [canEdit, setCanEdit] = useState(false)
   const [forbidden, setForbidden] = useState(false)
   const [showReset, setShowReset] = useState(false)
   const [showStartConfirm, setShowStartConfirm] = useState(false)
@@ -82,6 +85,7 @@ export default function TeamBattleClient() {
 
   const applyPayload = useCallback((payload: BattlePayload) => {
     setData(payload)
+    setCanEdit(payload.canEdit === true)
     setCfgFormat(payload.format)
     setCfgRounds(payload.roundsCount)
     setCfgTeam1Name(payload.team1Name)
@@ -96,7 +100,7 @@ export default function TeamBattleClient() {
     try {
       const res = await fetch('/api/team-battle')
       const json = await res.json()
-      if (res.status === 403) {
+      if (res.status === 401 || res.status === 403) {
         setForbidden(true)
         return
       }
@@ -115,6 +119,12 @@ export default function TeamBattleClient() {
 
   const postAction = useCallback(
     async (body: Record<string, unknown>, successMsg?: string) => {
+      // Chốt chặn cuối phía client: viewer không gọi API sửa được.
+      // (Server vẫn là chốt chặn bắt buộc — POST sẽ trả 403 cho viewer.)
+      if (!canEdit) {
+        toast.error('Chỉ admin/super_admin mới có quyền thao tác')
+        throw new Error('forbidden')
+      }
       setBusy(true)
       try {
         const res = await fetch('/api/team-battle', {
@@ -138,7 +148,7 @@ export default function TeamBattleClient() {
         setBusy(false)
       }
     },
-    [applyPayload],
+    [applyPayload, canEdit],
   )
 
   // ----- Dựng toàn bộ trận đấu từ dữ liệu sparse -----
@@ -359,7 +369,7 @@ export default function TeamBattleClient() {
         <div className="stone-card rounded-2xl p-8 text-center">
           <ShieldAlert className="mx-auto mb-3 h-10 w-10 text-red-400" />
           <h2 className="text-lg font-bold text-stone-100">Không có quyền truy cập</h2>
-          <p className="mt-1 text-sm text-stone-400">Mục Đấu tổ đội chỉ dành cho admin và super_admin.</p>
+          <p className="mt-1 text-sm text-stone-400">Bạn cần đăng nhập để xem dữ liệu Đấu tổ đội.</p>
         </div>
       </div>
     )
@@ -374,7 +384,8 @@ export default function TeamBattleClient() {
     )
   }
 
-  const editable = data.status === 'running'
+  const editable = canEdit && data.status === 'running'
+  const readOnly = !canEdit
   const isSetup = data.status === 'setup'
   const isFinished = data.status === 'finished'
   const summaryTab = data.roundsCount
@@ -501,7 +512,11 @@ export default function TeamBattleClient() {
               <h3 className="text-sm font-bold text-stone-100 sm:text-base">
                 Vòng đấu Round {roundIdx + 1} ({perRoundMatches} lượt đánh)
               </h3>
-              <p className="text-[11px] text-stone-400 sm:text-xs">Chọn đối thủ, chạm chọn số sao (0-3★) và nhập % phá hủy</p>
+              <p className="text-[11px] text-stone-400 sm:text-xs">
+                {editable
+                  ? 'Chọn đối thủ, chạm chọn số sao (0-3★) và nhập % phá hủy'
+                  : 'Chế độ xem — chỉ admin/super_admin mới nhập/chỉnh sửa được kết quả'}
+              </p>
             </div>
           </div>
           <div className="flex w-full items-center justify-between gap-3 rounded-xl border border-stone-750 bg-[#171410] px-3.5 py-2 text-xs sm:w-auto sm:justify-end sm:text-sm">
@@ -692,7 +707,7 @@ export default function TeamBattleClient() {
         <div>
           <h1 className="gold-shimmer font-display text-2xl font-black tracking-wide">Đấu tổ đội</h1>
           <p className="mt-1 text-sm text-stone-400">
-            {data.format}vs{data.format} • {data.roundsCount} Round • Trọng tài nhập điểm trực tiếp
+            {data.format}vs{data.format} • {data.roundsCount} Round • {canEdit ? 'Trọng tài nhập điểm trực tiếp' : 'Xem kết quả trận đấu'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -714,7 +729,7 @@ export default function TeamBattleClient() {
           >
             <RefreshCw className="h-4 w-4" /> Tải lại
           </button>
-          {data.status !== 'running' && (
+          {canEdit && data.status !== 'running' && (
             <button
               onClick={() => setShowReset(true)}
               disabled={busy}
@@ -784,7 +799,9 @@ export default function TeamBattleClient() {
             <Settings2 className="h-5 w-5" /> Cấu hình giải đấu
           </h3>
           <p className="mb-4 text-xs text-stone-400 sm:text-sm">
-            Chọn thể thức, số round và nhập tên đội/thành viên. Bấm <strong className="text-stone-200">Bắt đầu giải đấu</strong> thì cấu hình sẽ khóa cứng, không sửa được nữa.
+            {readOnly
+              ? 'Chế độ xem cấu hình — chỉ admin/super_admin mới chỉnh sửa được.'
+              : <>Chọn thể thức, số round và nhập tên đội/thành viên. Bấm <strong className="text-stone-200">Bắt đầu giải đấu</strong> thì cấu hình sẽ khóa cứng, không sửa được nữa.</>}
           </p>
 
           <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -793,6 +810,7 @@ export default function TeamBattleClient() {
               <div className="relative">
                 <select
                   value={cfgFormat}
+                  disabled={readOnly}
                   onChange={(e) => changeFormat(Number(e.target.value))}
                   className="coc-input w-full appearance-none rounded-xl px-3 py-2.5 text-sm font-bold text-gold-300 focus:outline-none"
                 >
@@ -808,6 +826,7 @@ export default function TeamBattleClient() {
               <div className="relative">
                 <select
                   value={cfgRounds}
+                  disabled={readOnly}
                   onChange={(e) => setCfgRounds(Number(e.target.value))}
                   className="coc-input w-full appearance-none rounded-xl px-3 py-2.5 text-sm font-bold text-gold-300 focus:outline-none"
                 >
@@ -826,6 +845,7 @@ export default function TeamBattleClient() {
               <input
                 type="text"
                 value={cfgTeam1Name}
+                disabled={readOnly}
                 onChange={(e) => setCfgTeam1Name(e.target.value)}
                 className="coc-input mb-3 w-full rounded-xl px-3 py-2 text-sm font-bold text-stone-100 focus:outline-none"
               />
@@ -835,6 +855,7 @@ export default function TeamBattleClient() {
                     <span className="w-6 text-xs font-bold text-stone-400">#{i + 1}</span>
                     <input
                       type="text"
+                      disabled={readOnly}
                       value={name}
                       onChange={(e) => setCfgTeam1((prev) => prev.map((v, idx) => (idx === i ? e.target.value : v)))}
                       placeholder={`Thành viên 1.${i + 1}`}
@@ -849,6 +870,7 @@ export default function TeamBattleClient() {
               <input
                 type="text"
                 value={cfgTeam2Name}
+                disabled={readOnly}
                 onChange={(e) => setCfgTeam2Name(e.target.value)}
                 className="coc-input mb-3 w-full rounded-xl px-3 py-2 text-sm font-bold text-stone-100 focus:outline-none"
               />
@@ -858,6 +880,7 @@ export default function TeamBattleClient() {
                     <span className="w-6 text-xs font-bold text-stone-400">#{i + 1}</span>
                     <input
                       type="text"
+                      disabled={readOnly}
                       value={name}
                       onChange={(e) => setCfgTeam2((prev) => prev.map((v, idx) => (idx === i ? e.target.value : v)))}
                       placeholder={`Thành viên 2.${i + 1}`}
@@ -869,6 +892,7 @@ export default function TeamBattleClient() {
             </div>
           </div>
 
+          {canEdit && (
           <div className="mt-6 flex flex-col gap-2.5 border-t border-stone-750 pt-4 sm:flex-row sm:justify-end">
             <button
               onClick={handleSaveConfig}
@@ -885,6 +909,7 @@ export default function TeamBattleClient() {
               <Play className="h-4 w-4" /> Bắt đầu giải đấu (khóa cấu hình)
             </button>
           </div>
+          )}
         </section>
       )}
 
@@ -930,8 +955,17 @@ export default function TeamBattleClient() {
         {isSetup ? (
           <div className="stone-card rounded-2xl p-10 text-center text-stone-400">
             <Shield className="mx-auto mb-3 h-10 w-10 text-gold-600" />
-            <p className="font-semibold text-stone-300">Hoàn tất cấu hình bên trên rồi bấm “Bắt đầu giải đấu”.</p>
-            <p className="mt-1 text-sm">Sau khi bắt đầu, tên đội/thành viên sẽ bị khóa cứng; chỉ còn nhập điểm các trận.</p>
+            {canEdit ? (
+              <>
+                <p className="font-semibold text-stone-300">Hoàn tất cấu hình bên trên rồi bấm “Bắt đầu giải đấu”.</p>
+                <p className="mt-1 text-sm">Sau khi bắt đầu, tên đội/thành viên sẽ bị khóa cứng; chỉ còn nhập điểm các trận.</p>
+              </>
+            ) : (
+              <>
+                <p className="font-semibold text-stone-300">Giải đấu đang ở bước cấu hình.</p>
+                <p className="mt-1 text-sm">Admin sẽ cấu hình đội/thành viên và bắt đầu giải. Bạn xem được toàn bộ dữ liệu tại đây.</p>
+              </>
+            )}
           </div>
         ) : activeTab === summaryTab ? (
           renderSummaryView()
@@ -941,7 +975,7 @@ export default function TeamBattleClient() {
       </main>
 
       {/* Kết thúc giải */}
-      {data.status === 'running' && (
+      {canEdit && data.status === 'running' && (
         <div className="mt-6 flex justify-end">
           <button
             onClick={async () => {
@@ -959,12 +993,12 @@ export default function TeamBattleClient() {
 
       {isFinished && (
         <p className="mt-4 text-center text-xs text-stone-500">
-          Giải đã kết thúc. Bấm “Xóa giải” ở trên để bắt đầu giải mới.
+          {canEdit ? 'Giải đã kết thúc. Bấm “Xóa giải” ở trên để bắt đầu giải mới.' : 'Giải đã kết thúc.'}
         </p>
       )}
 
       {/* Modal xác nhận bắt đầu */}
-      {showStartConfirm && (
+      {canEdit && showStartConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onClick={() => setShowStartConfirm(false)}>
           <div className="stone-card w-full max-w-md rounded-2xl p-6" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-start gap-3">
@@ -1008,7 +1042,7 @@ export default function TeamBattleClient() {
       )}
 
       {/* Modal xóa giải */}
-      {showReset && (
+      {canEdit && showReset && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onClick={() => setShowReset(false)}>
           <div className="stone-card w-full max-w-md rounded-2xl p-6 text-center" onClick={(e) => e.stopPropagation()}>
             <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-red-800 bg-red-950/60 text-red-400">
