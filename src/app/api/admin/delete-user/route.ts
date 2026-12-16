@@ -8,7 +8,7 @@ const supabaseAdmin = createClient(
   { auth: { autoRefreshToken: false, persistSession: false } },
 )
 
-// POST – Xóa tài khoản user (auth.users + profile, cascade lucky_picks / tournament_entries)
+// POST – Xóa tài khoản user (auth.users + profile, cascade lucky_picks)
 export async function POST(request: Request) {
   try {
     const { userId } = await request.json()

@@ -12,7 +12,7 @@ import {
   Dices,
   KeyRound,
   Loader2,
-  Play,
+  Swords,
 } from 'lucide-react'
 import { createClient } from '@/utils/supabase/client'
 import type { UserRole } from '@/types'
@@ -30,8 +30,6 @@ export default function Header() {
   const [loading, setLoading] = useState(true)
   const [menuOpen, setMenuOpen] = useState(false)
   const [showChangePw, setShowChangePw] = useState(false)
-  const [showLeaguePanel, setShowLeaguePanel] = useState(false)
-  const [savingReg, setSavingReg] = useState(false)
   const [changingPw, setChangingPw] = useState(false)
   const [newPw, setNewPw] = useState('')
   const [confirmPw, setConfirmPw] = useState('')
@@ -104,36 +102,12 @@ export default function Header() {
     loadUser()
   }, [supabase])
 
-  // ---- Giải đấu: nạp tag clan đã lưu ----
-
   const handleLogout = async () => {
     await supabase.auth.signOut()
     setUser(null)
     toast.success('Đã đăng xuất')
     router.push('/auth/login')
     router.refresh()
-  }
-
-  // ---- Đăng ký giải đấu: lấy member từ API COC và gom theo rank ----
-  const handleRegisterLeague = async () => {
-    setSavingReg(true)
-    const res = await fetch('/api/admin/register-clan', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    })
-    const data = await res.json()
-    if (!res.ok) {
-      toast.error(data.error || 'Đăng ký giải đấu thất bại')
-    } else {
-      toast.success(
-        `Đăng ký giải đấu thành công! Đã lấy ${data.participant_count ?? 0} thành viên.`,
-      )
-      setShowLeaguePanel(false)
-      setMenuOpen(false)
-      router.push('/league')
-    }
-    setSavingReg(false)
   }
 
   return (
@@ -206,40 +180,15 @@ export default function Header() {
                     Giải đấu CWL
                   </Link>
 
-                  {/* Menu Giải đấu - bật/tắt form đăng ký */}
-                  <button
-                    onClick={() => setShowLeaguePanel((v) => !v)}
-                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-stone-300 transition-colors hover:bg-stone-800 hover:text-gold-400"
-                  >
-                    <Play className="h-4 w-4" />
-                    Giải đấu
-                  </button>
-
-                  {showLeaguePanel && (
-                    <div className="space-y-3 border-t border-stone-750 px-4 py-4">
-                      <p className="text-xs text-stone-500">Đăng ký cho tài khoản hiện tại</p>
-
-                      <button
-                        onClick={handleRegisterLeague}
-                        disabled={savingReg}
-                        className="btn-gold flex w-full items-center justify-center gap-2 rounded-md px-4 py-2 text-sm disabled:opacity-50"
-                      >
-                        {savingReg ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Play className="h-4 w-4" />
-                        )}
-                        Đăng ký giải đấu
-                      </button>
-
-                      <Link
-                        href="/league"
-                        onClick={() => setMenuOpen(false)}
-                        className="flex w-full items-center justify-center gap-2 rounded-md border border-stone-750 px-4 py-2 text-sm text-stone-400 transition-colors hover:text-gold-400"
-                      >
-                        Xem bảng ghép đấu
-                      </Link>
-                    </div>
+                  {(user.role === 'admin' || user.role === 'super_admin') && (
+                    <Link
+                      href="/team-battle"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-stone-300 transition-colors hover:bg-stone-800 hover:text-gold-400"
+                    >
+                      <Swords className="h-4 w-4" />
+                      Đấu tổ đội
+                    </Link>
                   )}
 
                   {(user.role === 'admin' || user.role === 'super_admin') && (
