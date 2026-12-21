@@ -2,6 +2,13 @@ import {createServerClient} from '@supabase/ssr'
 import {NextResponse, type NextRequest} from 'next/server'
 
 export async function middleware(request: NextRequest) {
+    const {pathname} = request.nextUrl
+
+    // API team-battle tự kiểm tra quyền ở server (tránh gọi auth.getUser() 2 lần)
+    if (pathname.startsWith('/api/team-battle')) {
+        return NextResponse.next({request})
+    }
+
     let supabaseResponse = NextResponse.next({request})
 
     const supabase = createServerClient(
@@ -28,8 +35,6 @@ export async function middleware(request: NextRequest) {
     const {
         data: {user},
     } = await supabase.auth.getUser()
-
-    const {pathname} = request.nextUrl
 
     // Public routes (không cần login)
     const publicRoutes = ['/auth/login', '/auth/forgot-password']

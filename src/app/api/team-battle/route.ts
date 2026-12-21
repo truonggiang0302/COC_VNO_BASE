@@ -276,7 +276,17 @@ export async function POST(request: Request) {
         .from('team_battle_matches')
         .upsert(row, { onConflict: 'round,side,attacker_idx' })
       if (error) throw error
-      return NextResponse.json({ ok: true, ...(await loadPayload(true)) })
+      return NextResponse.json({
+        ok: true,
+        match: {
+          round,
+          side,
+          attackerIdx,
+          defenderIdx,
+          stars,
+          pct,
+        },
+      })
     }
 
     return NextResponse.json({ error: 'Hành động không hợp lệ' }, { status: 400 })

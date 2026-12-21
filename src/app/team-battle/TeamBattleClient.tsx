@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import {
   Check,
@@ -65,6 +65,65 @@ function isPlayed(m: MatchCell): boolean {
   return m.stars !== null || m.pct !== null
 }
 
+function matchKey(round: number, side: number, attackerIdx: number): string {
+  return `${round}-${side}-${attackerIdx}`
+}
+
+function upsertMatchList(matches: MatchData[], next: MatchData): MatchData[] {
+  const idx = matches.findIndex(
+    (m) => m.round === next.round && m.side === next.side && m.attackerIdx === next.attackerIdx,
+  )
+  if (idx === -1) return [...matches, next]
+  const copy = matches.slice()
+  copy[idx] = next
+  return copy
+}
+
+function PctInput({
+  value,
+  disabled,
+  onCommit,
+}: {
+  value: number | null
+  disabled: boolean
+  onCommit: (raw: string) => void
+}) {
+  const [draft, setDraft] = useState(value !== null ? String(value) : '')
+  const focusedRef = useRef(false)
+
+  useEffect(() => {
+    if (!focusedRef.current) {
+      setDraft(value !== null ? String(value) : '')
+    }
+  }, [value])
+
+  return (
+    <input
+      type="number"
+      inputMode="decimal"
+      min={0}
+      max={100}
+      step={0.1}
+      placeholder="0-100"
+      disabled={disabled}
+      value={draft}
+      onFocus={() => {
+        focusedRef.current = true
+      }}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        focusedRef.current = false
+        const cur = value === null ? '' : String(value)
+        if (draft !== cur) onCommit(draft)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+      }}
+      className="coc-input w-full rounded-xl py-2.5 pl-2.5 pr-6 text-right text-sm font-extrabold text-emerald-400 focus:outline-none disabled:opacity-60 sm:text-base"
+    />
+  )
+}
+
 export default function TeamBattleClient() {
   const [data, setData] = useState<BattlePayload | null>(null)
   const [loading, setLoading] = useState(true)
@@ -74,6 +133,7 @@ export default function TeamBattleClient() {
   const [forbidden, setForbidden] = useState(false)
   const [showReset, setShowReset] = useState(false)
   const [showStartConfirm, setShowStartConfirm] = useState(false)
+  const cellSeqRef = useRef<Map<string, number>>(new Map())
 
   // Cấu hình (chỉ sửa được khi status = setup)
   const [cfgFormat, setCfgFormat] = useState(5)
@@ -255,14 +315,91 @@ export default function TeamBattleClient() {
     }
   }, [data, roundsFull])
 
+  // ----- Cập nhật điểm kiểu Optimistic UI (không khóa toàn trang) -----
+  const saveMatchOptimistic = useCallback(
+    async (
+      next: MatchData,
+      prev: MatchData | null,
+      options?: { clear?: boolean; successMsg?: string },
+    ) => {
+      if (!canEdit) {
+        toast.error('Chỉ admin/super_admin mới có quyền thao tác')
+        return
+      }
+      const key = matchKey(next.round, next.side, next.attackerIdx)
+      const seq = (cellSeqRef.current.get(key) ?? 0) + 1
+      cellSeqRef.current.set(key, seq)
+
+      // Cập nhật UI ngay lập tức
+      setData((curr) =>
+        curr ? { ...curr, matches: upsertMatchList(curr.matches, next) } : curr,
+      )
+
+      try {
+        const res = await fetch('/api/team-battle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'match',
+            round: next.round,
+            side: next.side,
+            attackerIdx: next.attackerIdx,
+            defenderIdx: next.defenderIdx,
+            stars: next.stars,
+            pct: next.pct,
+            clear: options?.clear === true,
+          }),
+        })
+        const json = await res.json()
+        if (!res.ok) throw new Error(json.error || 'Thao tác thất bại')
+        // Chỉ ghi đè nếu không có thao tác mới hơn trên cùng ô này
+        if (cellSeqRef.current.get(key) === seq && json?.match) {
+          setData((curr) =>
+            curr ? { ...curr, matches: upsertMatchList(curr.matches, json.match as MatchData) } : curr,
+          )
+        }
+        if (options?.successMsg) toast.success(options.successMsg)
+      } catch (e) {
+        // Hoàn tác nếu API lỗi và chưa có thao tác mới hơn ghi đè
+        if (cellSeqRef.current.get(key) === seq) {
+          setData((curr) => {
+            if (!curr) return curr
+            if (prev) return { ...curr, matches: upsertMatchList(curr.matches, prev) }
+            return {
+              ...curr,
+              matches: curr.matches.filter(
+                (m) =>
+                  !(
+                    m.round === next.round &&
+                    m.side === next.side &&
+                    m.attackerIdx === next.attackerIdx
+                  ),
+              ),
+            }
+          })
+        }
+        toast.error(e instanceof Error ? e.message : 'Thao tác thất bại')
+      }
+    },
+    [canEdit],
+  )
+
+  const getPrevMatch = (round: number, side: number, attackerIdx: number): MatchData | null => {
+    return (
+      data?.matches.find(
+        (m) => m.round === round && m.side === side && m.attackerIdx === attackerIdx,
+      ) ?? null
+    )
+  }
+
   // ----- Handlers nhập điểm -----
   const handleDefender = (round: number, side: number, attackerIdx: number, defenderIdx: number) => {
     const cur = roundsFull[round]?.[side - 1]?.[attackerIdx]
     if (!cur) return
-    postAction({
-      action: 'match', round, side, attackerIdx, defenderIdx,
-      stars: cur.stars, pct: cur.pct,
-    }).catch(() => {})
+    saveMatchOptimistic(
+      { round, side, attackerIdx, defenderIdx, stars: cur.stars, pct: cur.pct },
+      getPrevMatch(round, side, attackerIdx),
+    )
   }
 
   const handleStars = (round: number, side: number, attackerIdx: number, stars: number) => {
@@ -271,19 +408,21 @@ export default function TeamBattleClient() {
     let pct = cur.pct
     if (stars === 3) pct = 100
     else if (stars === 0 && pct === 100) pct = 0
-    postAction({
-      action: 'match', round, side, attackerIdx, defenderIdx: cur.defenderIdx, stars, pct,
-    }).catch(() => {})
+    saveMatchOptimistic(
+      { round, side, attackerIdx, defenderIdx: cur.defenderIdx, stars, pct },
+      getPrevMatch(round, side, attackerIdx),
+    )
   }
 
   const handlePct = (round: number, side: number, attackerIdx: number, raw: string) => {
     const cur = roundsFull[round]?.[side - 1]?.[attackerIdx]
     if (!cur) return
+    const prev = getPrevMatch(round, side, attackerIdx)
     if (raw.trim() === '') {
-      postAction({
-        action: 'match', round, side, attackerIdx, defenderIdx: cur.defenderIdx,
-        stars: cur.stars, pct: null,
-      }).catch(() => {})
+      saveMatchOptimistic(
+        { round, side, attackerIdx, defenderIdx: cur.defenderIdx, stars: cur.stars, pct: null },
+        prev,
+      )
       return
     }
     let val = parseFloat(raw)
@@ -292,17 +431,19 @@ export default function TeamBattleClient() {
     let stars = cur.stars
     if (val === 100) stars = 3
     else if (stars === null) stars = val >= 50 ? 1 : 0
-    postAction({
-      action: 'match', round, side, attackerIdx, defenderIdx: cur.defenderIdx, stars, pct: val,
-    }).catch(() => {})
+    saveMatchOptimistic(
+      { round, side, attackerIdx, defenderIdx: cur.defenderIdx, stars, pct: val },
+      prev,
+    )
   }
 
   const handleClear = (round: number, side: number, attackerIdx: number) => {
     const cur = roundsFull[round]?.[side - 1]?.[attackerIdx]
-    postAction({
-      action: 'match', round, side, attackerIdx,
-      defenderIdx: cur?.defenderIdx ?? 0, clear: true,
-    }, 'Đã xóa kết quả lượt đánh').catch(() => {})
+    saveMatchOptimistic(
+      { round, side, attackerIdx, defenderIdx: cur?.defenderIdx ?? 0, stars: null, pct: null },
+      getPrevMatch(round, side, attackerIdx),
+      { clear: true, successMsg: 'Đã xóa kết quả lượt đánh' },
+    )
   }
 
   const handleSaveConfig = () => {
@@ -421,7 +562,7 @@ export default function TeamBattleClient() {
             <div className="relative inline-block">
               <select
                 value={match.defenderIdx}
-                disabled={!editable || busy}
+                disabled={!editable}
                 onChange={(e) => handleDefender(roundIdx, side, match.attackerIdx, Number(e.target.value))}
                 className={`coc-input appearance-none rounded-xl py-1.5 pl-3 pr-7 text-xs font-bold focus:outline-none sm:text-sm ${defenderColor} ${!editable ? 'opacity-60' : 'cursor-pointer'}`}
               >
@@ -435,7 +576,6 @@ export default function TeamBattleClient() {
           {played && editable ? (
             <button
               onClick={() => handleClear(roundIdx, side, match.attackerIdx)}
-              disabled={busy}
               title="Xóa kết quả trận này"
               className="p-2 -mr-1 text-stone-400 transition hover:text-red-400 disabled:opacity-50"
             >
@@ -460,7 +600,7 @@ export default function TeamBattleClient() {
                 <button
                   key={s}
                   type="button"
-                  disabled={!editable || busy}
+                  disabled={!editable}
                   onClick={() => handleStars(roundIdx, side, match.attackerIdx, s)}
                   className={`flex flex-1 items-center justify-center gap-1 rounded-xl border px-1.5 py-2.5 text-sm transition ${cls} ${!editable ? 'opacity-60' : ''}`}
                 >
@@ -471,25 +611,10 @@ export default function TeamBattleClient() {
             })}
           </div>
           <div className="relative col-span-4">
-            <input
-              key={`${match.stars}-${match.pct}`}
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={100}
-              step={0.1}
-              placeholder="0-100"
+            <PctInput
+              value={match.pct}
               disabled={!editable}
-              defaultValue={match.pct !== null ? match.pct : ''}
-              onBlur={(e) => {
-                const next = e.target.value
-                const cur = match.pct === null ? '' : String(match.pct)
-                if (next !== cur) handlePct(roundIdx, side, match.attackerIdx, next)
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-              }}
-              className="coc-input w-full rounded-xl py-2.5 pl-2.5 pr-6 text-right text-sm font-extrabold text-emerald-400 focus:outline-none disabled:opacity-60 sm:text-base"
+              onCommit={(next) => handlePct(roundIdx, side, match.attackerIdx, next)}
             />
             <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs font-bold text-stone-400">%</span>
           </div>
