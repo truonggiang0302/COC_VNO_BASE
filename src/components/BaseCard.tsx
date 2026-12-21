@@ -1,7 +1,7 @@
 'use client'
 
 import Image from 'next/image'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { ExternalLink, Shield, Star, Download, ZoomIn } from 'lucide-react'
 import { createClient } from '@/utils/supabase/client'
@@ -22,18 +22,34 @@ export default function BaseCard({ base }: BaseCardProps) {
   const [ratingCount, setRatingCount] = useState(base.rating_count)
   const [hoverStar, setHoverStar] = useState(0)
   const [selectedStar, setSelectedStar] = useState(0)
+  const [hasRated, setHasRated] = useState(false)
   const [ratingLoading, setRatingLoading] = useState(false)
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(`rated_base_${base.id}`)
+      if (saved) {
+        setSelectedStar(Number(saved) || 0)
+        setHasRated(true)
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [base.id])
 
   const handleOpenLink = async () => {
     // Mở link trước
     window.open(base.base_link, '_blank', 'noopener,noreferrer')
     // Tăng downloads (fire-and-forget)
     setDownloads((prev) => prev + 1)
-    await supabase.rpc('increment_downloads', { base_id: base.id })
+    const { error } = await supabase.rpc('increment_downloads', { base_id: base.id })
+    if (error) {
+      setDownloads((prev) => Math.max(0, prev - 1))
+    }
   }
 
   const handleRate = async (star: number) => {
-    if (ratingLoading) return
+    if (ratingLoading || hasRated) return
     setRatingLoading(true)
     setSelectedStar(star)
     setHoverStar(0)
@@ -50,6 +66,12 @@ export default function BaseCard({ base }: BaseCardProps) {
       const newRating = Math.round(((rating * ratingCount) + star) / newCount * 10) / 10
       setRating(newRating)
       setRatingCount(newCount)
+      setHasRated(true)
+      try {
+        window.localStorage.setItem(`rated_base_${base.id}`, String(star))
+      } catch {
+        // ignore storage errors
+      }
       toast.success(`Bạn đã đánh giá ${star} ⭐`)
     } catch {
       toast.error('Đánh giá thất bại, hãy thử lại')
@@ -133,12 +155,12 @@ export default function BaseCard({ base }: BaseCardProps) {
             <button
               key={star}
               type="button"
-              disabled={ratingLoading}
+              disabled={ratingLoading || hasRated}
               onClick={() => handleRate(star)}
-              onMouseEnter={() => setHoverStar(star)}
+              onMouseEnter={() => !hasRated && setHoverStar(star)}
               className={cn(
                 'transition-colors',
-                ratingLoading ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
+                ratingLoading || hasRated ? 'cursor-not-allowed opacity-70' : 'cursor-pointer',
               )}
             >
               <Star

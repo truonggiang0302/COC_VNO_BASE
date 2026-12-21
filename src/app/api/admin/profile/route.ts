@@ -1,5 +1,5 @@
-import { createClient as createServerSupabase } from '@/utils/supabase/server'
 import { NextResponse } from 'next/server'
+import { getCaller, supabaseAdmin } from '@/utils/supabase/admin'
 
 export async function GET(request: Request) {
   try {
@@ -9,15 +9,17 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Thiếu email' }, { status: 400 })
     }
 
-    const supabase = await createServerSupabase()
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-    if (!user) {
+    const caller = await getCaller()
+    if (!caller) {
       return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 })
     }
 
-    const { data: profile } = await supabase
+    const isPrivileged = caller.role === 'admin' || caller.role === 'super_admin'
+    if (!isPrivileged && caller.email?.toLowerCase() !== email.toLowerCase()) {
+      return NextResponse.json({ error: 'Không có quyền xem hồ sơ người khác' }, { status: 403 })
+    }
+
+    const { data: profile } = await supabaseAdmin
       .from('profiles')
       .select('id, tag, role, name')
       .eq('email', email)

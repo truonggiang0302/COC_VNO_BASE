@@ -355,13 +355,13 @@ export default function UserManage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-stone-500">
+                  <td colSpan={6} className="py-12 text-center text-stone-500">
                     <Loader2 className="mx-auto h-5 w-5 animate-spin" />
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-stone-500">
+                  <td colSpan={6} className="py-12 text-center text-stone-500">
                     Chưa có người dùng nào
                   </td>
                 </tr>

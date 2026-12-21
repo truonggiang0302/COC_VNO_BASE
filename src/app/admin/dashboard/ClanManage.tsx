@@ -59,8 +59,18 @@ export default function ClanManage() {
   const handleUploadImage = async (e: React.ChangeEvent<HTMLInputElement>, isEdit = false) => {
     const file = e.target.files?.[0]
     if (!file) return
+    if (!file.type.startsWith('image/')) {
+      toast.error('Chỉ chấp nhận file ảnh (PNG, JPG, WebP, GIF...)')
+      e.target.value = ''
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Kích thước ảnh tối đa là 5MB')
+      e.target.value = ''
+      return
+    }
     setUploading(true)
-    const ext = file.name.split('.').pop()
+    const ext = file.name.split('.').pop()?.toLowerCase() || 'png'
     const fileName = `clan_${Date.now()}.${ext}`
     const { data: uploadData, error } = await supabase.storage
       .from('base-images')

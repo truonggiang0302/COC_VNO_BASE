@@ -1,14 +1,8 @@
-import { createClient } from '@supabase/supabase-js'
 import { createClient as createServerSupabase } from '@/utils/supabase/server'
 import { NextResponse } from 'next/server'
+import { supabaseAdmin } from '@/utils/supabase/admin'
 
 export const dynamic = 'force-dynamic'
-
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  { auth: { autoRefreshToken: false, persistSession: false } },
-)
 
 const ALLOWED_FORMATS = [2, 3, 5, 6, 8, 10]
 const MAX_ROUNDS = 5
@@ -208,9 +202,30 @@ export async function POST(request: Request) {
       if (state.status !== 'setup') {
         return NextResponse.json({ error: 'Giải đã bắt đầu hoặc đã kết thúc' }, { status: 400 })
       }
+      const updateRow: Record<string, unknown> = {
+        status: 'running',
+        updated_at: new Date().toISOString(),
+      }
+      // Hỗ trợ gửi kèm cấu hình để lưu + bắt đầu trong 1 request duy nhất
+      if (body.format !== undefined && body.roundsCount !== undefined) {
+        const format = Number(body.format)
+        const roundsCount = Number(body.roundsCount)
+        if (!ALLOWED_FORMATS.includes(format)) {
+          return NextResponse.json({ error: 'Thể thức không hợp lệ' }, { status: 400 })
+        }
+        if (!Number.isInteger(roundsCount) || roundsCount < 1 || roundsCount > MAX_ROUNDS) {
+          return NextResponse.json({ error: `Số round phải từ 1 đến ${MAX_ROUNDS}` }, { status: 400 })
+        }
+        updateRow.format = format
+        updateRow.rounds = roundsCount
+        updateRow.team1_name = typeof body.team1Name === 'string' && body.team1Name.trim() ? body.team1Name.trim() : 'BẢNG 1'
+        updateRow.team2_name = typeof body.team2Name === 'string' && body.team2Name.trim() ? body.team2Name.trim() : 'BẢNG 2'
+        updateRow.team1 = normalizeNames(body.team1, format, 'Thành viên 1.')
+        updateRow.team2 = normalizeNames(body.team2, format, 'Thành viên 2.')
+      }
       const { error } = await supabaseAdmin
         .from('team_battle_state')
-        .update({ status: 'running', updated_at: new Date().toISOString() })
+        .update(updateRow)
         .eq('id', 1)
       if (error) throw error
       return NextResponse.json({ ok: true, ...(await loadPayload(true)) })

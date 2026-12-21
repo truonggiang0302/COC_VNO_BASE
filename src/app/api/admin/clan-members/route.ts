@@ -1,13 +1,7 @@
-import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
+import { requireAdmin, supabaseAdmin } from '@/utils/supabase/admin'
 
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  { auth: { autoRefreshToken: false, persistSession: false } },
-)
-
-// GET – Lấy danh sách clan members (public)
+// GET – Lấy danh sách clan members (public, cache ngắn)
 export async function GET() {
   try {
     const { data, error } = await supabaseAdmin
@@ -19,7 +13,11 @@ export async function GET() {
       return NextResponse.json({ error: error.message }, { status: 400 })
     }
 
-    return NextResponse.json(data ?? [])
+    return NextResponse.json(data ?? [], {
+      headers: {
+        'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+      },
+    })
   } catch (err) {
     console.error('GET clan-members error:', err)
     return NextResponse.json({ error: 'Lỗi server' }, { status: 500 })
@@ -29,6 +27,9 @@ export async function GET() {
 // POST – Thêm clan member mới (admin / super_admin)
 export async function POST(request: Request) {
   try {
+    const auth = await requireAdmin()
+    if (auth.errorResponse) return auth.errorResponse
+
     const body = await request.json()
     const { name, role, image_url, display_order } = body
 
@@ -62,9 +63,12 @@ export async function POST(request: Request) {
   }
 }
 
-// PUT – Cập nhật clan member
+// PUT – Cập nhật clan member (admin / super_admin)
 export async function PUT(request: Request) {
   try {
+    const auth = await requireAdmin()
+    if (auth.errorResponse) return auth.errorResponse
+
     const body = await request.json()
     const { id, name, role, image_url, display_order } = body
 
@@ -104,9 +108,12 @@ export async function PUT(request: Request) {
   }
 }
 
-// DELETE – Xóa clan member
+// DELETE – Xóa clan member (admin / super_admin)
 export async function DELETE(request: Request) {
   try {
+    const auth = await requireAdmin()
+    if (auth.errorResponse) return auth.errorResponse
+
     const { id } = await request.json()
 
     if (!id) {

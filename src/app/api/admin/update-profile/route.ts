@@ -1,37 +1,17 @@
-import { createClient } from '@supabase/supabase-js'
-import { createClient as createServerSupabase } from '@/utils/supabase/server'
 import { NextResponse } from 'next/server'
-
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  { auth: { autoRefreshToken: false, persistSession: false } },
-)
+import { requireAdmin, supabaseAdmin } from '@/utils/supabase/admin'
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAdmin()
+    if (auth.errorResponse) return auth.errorResponse
+    const { caller } = auth
+    const callerRole = caller.role
+
     const { userId, role, name, tag, password } = await request.json()
 
     if (!userId) {
       return NextResponse.json({ error: 'Thiếu userId' }, { status: 400 })
-    }
-
-    // Xác thực người gọi API — chỉ admin / super_admin
-    const supabase = await createServerSupabase()
-    const {
-      data: { user: caller },
-    } = await supabase.auth.getUser()
-    if (!caller) {
-      return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 })
-    }
-    const { data: callerProfile } = await supabaseAdmin
-      .from('profiles')
-      .select('role')
-      .eq('id', caller.id)
-      .single()
-    const callerRole = callerProfile?.role
-    if (callerRole !== 'admin' && callerRole !== 'super_admin') {
-      return NextResponse.json({ error: 'Không có quyền' }, { status: 403 })
     }
 
     // Xác định role của user bị tác động (để giới hạn quyền)
@@ -40,21 +20,35 @@ export async function POST(request: Request) {
       .select('role')
       .eq('id', userId)
       .single()
+
     if (targetProfile?.role === 'super_admin' && callerRole !== 'super_admin') {
       return NextResponse.json({ error: 'Không có quyền sửa tài khoản Super Admin' }, { status: 403 })
     }
-    if (targetProfile?.role === 'admin' && callerRole !== 'super_admin' && role) {
+    // Admin thường không được sửa/đổi mật khẩu của admin khác
+    if (targetProfile?.role === 'admin' && callerRole !== 'super_admin' && userId !== caller.id) {
       return NextResponse.json(
-        { error: 'Chỉ Super Admin mới được đổi role của Admin' },
+        { error: 'Chỉ Super Admin mới được chỉnh sửa tài khoản Admin khác' },
         { status: 403 },
       )
     }
 
     const updateData: Record<string, string> = {}
 
-    if (role) {
+    if (role !== undefined) {
       if (!['viewer', 'admin', 'super_admin'].includes(role)) {
         return NextResponse.json({ error: 'Role không hợp lệ' }, { status: 400 })
+      }
+      if (callerRole !== 'super_admin') {
+        return NextResponse.json(
+          { error: 'Chỉ Super Admin mới được thay đổi vai trò' },
+          { status: 403 },
+        )
+      }
+      if (userId === caller.id) {
+        return NextResponse.json(
+          { error: 'Không thể tự thay đổi vai trò của chính mình' },
+          { status: 400 },
+        )
       }
       updateData.role = role
     }

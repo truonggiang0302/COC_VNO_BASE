@@ -1,23 +1,11 @@
-import { createClient } from '@supabase/supabase-js'
 import { createClient as createServerSupabase } from '@/utils/supabase/server'
 import { NextResponse } from 'next/server'
-
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  { auth: { autoRefreshToken: false, persistSession: false } },
-)
-
-/** Tháng hiện tại theo UTC, dạng 'YYYY-MM' */
-function currentMonth(): string {
-  const now = new Date()
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`
-}
+import { currentMonthVN, supabaseAdmin } from '@/utils/supabase/admin'
 
 // GET – Trạng thái + toàn bộ picks của tháng hiện tại
 export async function GET() {
   try {
-    const month = currentMonth()
+    const month = currentMonthVN()
 
     const [picksRes, stateRes] = await Promise.all([
       supabaseAdmin
@@ -81,7 +69,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Bạn không thể chọn trùng số' }, { status: 400 })
     }
 
-    const month = currentMonth()
+    const month = currentMonthVN()
 
     // Kiểm tra trạng thái đóng đăng ký
     const { data: state } = await supabaseAdmin
@@ -120,6 +108,13 @@ export async function POST(request: Request) {
       )
     }
 
+    // Lưu bản sao picks cũ để khôi phục nếu insert lỗi (tránh mất dữ liệu khi race condition)
+    const { data: previousPicks } = await supabaseAdmin
+      .from('lucky_picks')
+      .select('user_id, user_name, number, month')
+      .eq('user_id', user.id)
+      .eq('month', month)
+
     // Thay thế toàn bộ picks cũ của user trong tháng
     const { error: delError } = await supabaseAdmin
       .from('lucky_picks')
@@ -139,10 +134,13 @@ export async function POST(request: Request) {
       })),
     )
     if (insError) {
-      // Trả picks cũ không thể khôi phục — hiếm khi xảy ra do đã check trước
+      // Khôi phục lại danh sách số cũ nếu có
+      if (previousPicks && previousPicks.length > 0) {
+        await supabaseAdmin.from('lucky_picks').insert(previousPicks)
+      }
       return NextResponse.json(
-        { error: `Lưu thất bại: ${insError.message}. Vui lòng thử lại.` },
-        { status: 400 },
+        { error: `Lưu thất bại: ${insError.message}. Đã khôi phục số cũ, vui lòng thử lại.` },
+        { status: 409 },
       )
     }
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { Search, ChevronDown, X, Filter, Target, Sword, Shield, Star, Zap, Crosshair, Smile, Crown } from 'lucide-react'
 import { BASE_TYPES, TOWNHALL_LEVELS, type BaseType } from '@/types'
@@ -51,6 +51,12 @@ export default function FilterBar() {
   const currentTH = searchParams.get('townhall') ?? ''
   const currentType = searchParams.get('base_type') ?? ''
   const currentSearch = searchParams.get('search') ?? ''
+
+  useEffect(() => {
+    setSearchValue(currentSearch)
+    setSelectedTH(currentTH)
+    setSelectedType(currentType)
+  }, [currentSearch, currentTH, currentType])
 
   const hasFilters = currentTH || currentType || currentSearch
 

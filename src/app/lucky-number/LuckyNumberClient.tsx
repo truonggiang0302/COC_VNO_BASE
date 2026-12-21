@@ -51,14 +51,17 @@ export default function LuckyNumberClient() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const luckyRes = await fetch('/api/lucky')
+      const { createClient } = await import('@/utils/supabase/client')
+      const supabase = createClient()
+
+      const [luckyRes, authRes] = await Promise.all([
+        fetch('/api/lucky'),
+        supabase.auth.getUser(),
+      ])
       const lucky = await luckyRes.json()
       setData(lucky)
 
-      // Lấy user hiện tại từ supabase client-side
-      const { createClient } = await import('@/utils/supabase/client')
-      const supabase = createClient()
-      const { data: { user } } = await supabase.auth.getUser()
+      const user = authRes.data.user
       if (user) {
         setMyUserId(user.id)
         const { data: profile } = await supabase
@@ -228,29 +231,41 @@ export default function LuckyNumberClient() {
 
   // Gom picks theo thành viên
   const byUser = useMemo(() => {
-    const map = new Map<string, { name: string; numbers: number[] }>()
+    const map = new Map<string, { user_id: string; name: string; numbers: number[] }>()
     data?.picks.forEach((p) => {
       const entry = map.get(p.user_id)
       if (entry) entry.numbers.push(p.number)
-      else map.set(p.user_id, { name: p.user_name, numbers: [p.number] })
+      else map.set(p.user_id, { user_id: p.user_id, name: p.user_name, numbers: [p.number] })
     })
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name))
   }, [data])
 
-  // Tính người trúng giải từ picks (cùng quy tắc server: `winnerSlots` khoảng cách nhỏ nhất, hòa thì cùng trúng)
+  // Tính người trúng giải từ picks (khớp logic 2 vòng trên server: mỗi vòng lấy khoảng cách gần nhất của từng user, vòng 2 loại người đã trúng vòng 1)
   const resultWinners = useMemo<Winner[] | null>(() => {
     if (!data || !lastWinningNumber || data.picks.length < 2) return null
-    const withDist = data.picks.map((p) => ({
-      ...p,
-      distance: Math.abs(p.number - lastWinningNumber),
-    }))
-    const topDists = [...new Set(withDist.map((w) => w.distance))]
-      .sort((a, b) => a - b)
-      .slice(0, Math.max(1, winnerSlots))
-    return withDist
-      .filter((w) => topDists.includes(w.distance))
-      .sort((a, b) => a.distance - b.distance)
-  }, [data, lastWinningNumber, winnerSlots])
+
+    const scanRound = (picks: Pick[], target: number, round: number) => {
+      const bestByUser = new Map<string, Winner>()
+      picks.forEach((p) => {
+        const distance = Math.abs(p.number - target)
+        const existing = bestByUser.get(p.user_id)
+        if (!existing || distance < existing.distance) {
+          bestByUser.set(p.user_id, { ...p, distance, round })
+        }
+      })
+      const users = Array.from(bestByUser.values())
+      if (users.length === 0) return { winners: [] as Winner[], remaining: picks }
+      const minDist = Math.min(...users.map((u) => u.distance))
+      const winners = users.filter((u) => u.distance === minDist).sort((a, b) => a.number - b.number)
+      const winnerIds = new Set(winners.map((w) => w.user_id))
+      return { winners, remaining: picks.filter((p) => !winnerIds.has(p.user_id)) }
+    }
+
+    const r1 = scanRound(data.picks, lastWinningNumber, 1)
+    if (!lastWinningNumber2) return r1.winners
+    const r2 = scanRound(r1.remaining, lastWinningNumber2, 2)
+    return [...r1.winners, ...r2.winners]
+  }, [data, lastWinningNumber, lastWinningNumber2])
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8">
@@ -382,11 +397,11 @@ export default function LuckyNumberClient() {
                   </thead>
                   <tbody className="divide-y divide-stone-800">
                     {byUser.map((u) => (
-                      <tr key={u.name} className={u.name === myUserName ? 'bg-gold-950/20' : ''}>
+                      <tr key={u.user_id} className={u.user_id === myUserId ? 'bg-gold-950/20' : ''}>
                         <td className="px-5 py-2.5 font-medium text-stone-300">{u.name}</td>
                         <td className="px-5 py-2.5">
                           <div className="flex flex-wrap gap-1">
-                            {u.numbers
+                            {[...u.numbers]
                               .sort((a, b) => a - b)
                               .map((n) => (
                                 <span

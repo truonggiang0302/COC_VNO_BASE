@@ -27,22 +27,25 @@ const ROLE_LABELS: Record<ClanRole, string> = {
   member: 'Thành Viên',
 }
 
-export default function ClanMemberSlider() {
-  const [members, setMembers] = useState<ClanMember[]>([])
-  const [loading, setLoading] = useState(true)
-  const [centerIdx, setCenterIdx] = useState(0)
+export default function ClanMemberSlider({ initialMembers }: { initialMembers?: ClanMember[] }) {
+  const [members, setMembers] = useState<ClanMember[]>(initialMembers ?? [])
+  const [loading, setLoading] = useState(!initialMembers)
+  const [centerIdx, setCenterIdx] = useState(
+    initialMembers && initialMembers.length ? Math.floor(initialMembers.length / 2) : 0,
+  )
   const [dragX, setDragX] = useState(0)
   const [dragging, setDragging] = useState(false)
   const startRef = useRef({ x: 0, t: 0 })
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   useEffect(() => {
+    if (initialMembers) return
     fetch('/api/admin/clan-members')
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (Array.isArray(d) && d.length) { setMembers(d); setCenterIdx(Math.floor(d.length / 2)) } })
       .catch(() => {})
       .finally(() => setLoading(false))
-  }, [])
+  }, [initialMembers])
 
   useEffect(() => {
     if (members.length <= 1) return
@@ -117,7 +120,7 @@ export default function ClanMemberSlider() {
               <div key={`${m.id}-${offset}`} className="flex flex-col items-center"
                 style={{ transition: dragging ? 'none' : 'all 0.5s cubic-bezier(.4,0,.2,1)', transform: `translateY(${ty}px) scale(${sc})`, opacity: op }}>
                 <div className={cn('relative rounded-full overflow-hidden transition-shadow', sz, isCenter ? ROLE_RING[m.role] : '')}>
-                  <Image src={m.image_url} alt={m.name} fill className="object-cover" sizes="(max-width:640px)64px,144px" unoptimized />
+                  <Image src={m.image_url} alt={m.name} fill className="object-cover" sizes="(max-width:640px)64px,144px" />
                 </div>
                 <span className={cn('mt-2 font-semibold', isCenter ? 'text-sm sm:text-base text-stone-100' : 'text-xs text-stone-400')}>{m.name}</span>
                 <span className={cn('mt-1 rounded-full bg-gradient-to-r px-2 py-0.5 text-[10px] font-semibold text-white shadow-lg', ROLE_COLORS[m.role], isCenter && 'text-xs px-3 py-1')}>

@@ -1,8 +1,19 @@
-import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
+import { requireAdmin, supabaseAdmin } from '@/utils/supabase/admin'
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAdmin()
+    if (auth.errorResponse) return auth.errorResponse
+    const { caller } = auth
+
+    if (caller.role !== 'super_admin') {
+      return NextResponse.json(
+        { error: 'Chỉ Super Admin mới có quyền thay đổi vai trò' },
+        { status: 403 },
+      )
+    }
+
     const { userId, role } = await request.json()
 
     if (!userId || !role) {
@@ -13,17 +24,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Role không hợp lệ' }, { status: 400 })
     }
 
-    // Dùng service_role key để cập nhật (bỏ qua RLS)
-    const supabaseAdmin = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      {
-        auth: {
-          autoRefreshToken: false,
-          persistSession: false,
-        },
-      },
-    )
+    if (userId === caller.id) {
+      return NextResponse.json({ error: 'Không thể tự thay đổi vai trò của chính mình' }, { status: 400 })
+    }
+
+    const { data: targetProfile } = await supabaseAdmin
+      .from('profiles')
+      .select('role')
+      .eq('id', userId)
+      .single()
+
+    if (targetProfile?.role === 'super_admin') {
+      return NextResponse.json({ error: 'Không thể thay đổi vai trò Super Admin' }, { status: 403 })
+    }
 
     const { error } = await supabaseAdmin
       .from('profiles')

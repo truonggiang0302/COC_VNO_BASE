@@ -1149,11 +1149,18 @@ export default function TeamBattleClient() {
                 onClick={async () => {
                   setShowStartConfirm(false)
                   try {
-                    await postAction({
-                      action: 'saveConfig', format: cfgFormat, roundsCount: cfgRounds,
-                      team1Name: cfgTeam1Name, team2Name: cfgTeam2Name, team1: cfgTeam1, team2: cfgTeam2,
-                    })
-                    await postAction({ action: 'start' }, 'Đã bắt đầu giải đấu!')
+                    await postAction(
+                      {
+                        action: 'start',
+                        format: cfgFormat,
+                        roundsCount: cfgRounds,
+                        team1Name: cfgTeam1Name,
+                        team2Name: cfgTeam2Name,
+                        team1: cfgTeam1,
+                        team2: cfgTeam2,
+                      },
+                      'Đã bắt đầu giải đấu!',
+                    )
                   } catch { /* toast đã báo lỗi */ }
                 }}
                 disabled={busy}

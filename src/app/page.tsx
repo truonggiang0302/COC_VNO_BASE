@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import Image from 'next/image'
-import type { BaseFilters } from '@/types'
+import type { BaseFilters, ClanMember } from '@/types'
+import { supabaseAdmin } from '@/utils/supabase/admin'
 import Header from '@/components/Header'
 import FilterBar from '@/components/FilterBar'
 import BaseGrid from '@/components/BaseGrid'
@@ -22,6 +23,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const hasFilters = search || townhall || base_type
 
   const filters: BaseFilters = { search, townhall, base_type }
+
+  const { data: clanMembers } = await supabaseAdmin
+    .from('clan_members')
+    .select('*')
+    .order('display_order', { ascending: true })
 
   return (
     <div className="min-h-screen">
@@ -56,7 +62,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       {/* Main Content */}
       <main className="mx-auto max-w-7xl px-4 py-8">
         {/* Clan Member Slider */}
-        <ClanMemberSlider />
+        <ClanMemberSlider initialMembers={(clanMembers ?? []) as ClanMember[]} />
 
         {/* Filter Panel */}
         <div className="mb-8 rounded-2xl border border-stone-750 bg-gradient-to-b from-[#1a1612] to-[#161310] p-6 shadow-xl shadow-black/20">

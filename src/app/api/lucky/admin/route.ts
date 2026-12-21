@@ -1,12 +1,5 @@
-import { createClient } from '@supabase/supabase-js'
-import { createClient as createServerSupabase } from '@/utils/supabase/server'
 import { NextResponse } from 'next/server'
-
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  { auth: { autoRefreshToken: false, persistSession: false } },
-)
+import { currentMonthVN, requireAdmin, supabaseAdmin } from '@/utils/supabase/admin'
 
 interface WinnerPick {
   user_id: string
@@ -50,36 +43,17 @@ function scanRound(picks: WinnerPick[], winningNumber: number): RoundResult {
   return { winningNumber, winners, remaining }
 }
 
-/** Tháng hiện tại theo UTC, dạng 'YYYY-MM' */
-function currentMonth(): string {
-  const now = new Date()
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`
-}
-
 // POST – Các hành động admin: close / open / winning / reset
 export async function POST(request: Request) {
   try {
     // Xác thực + phân quyền
-    const supabase = await createServerSupabase()
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 })
-    }
-
-    const { data: profile } = await supabaseAdmin
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .single()
-    const role = profile?.role
+    const auth = await requireAdmin()
+    if (auth.errorResponse) return auth.errorResponse
+    const role = auth.caller.role
     const isSuperAdmin = role === 'super_admin'
-    const isAdmin = role === 'admin' || isSuperAdmin
-    if (!isAdmin) {
-      return NextResponse.json({ error: 'Không có quyền' }, { status: 403 })
-    }
 
     const { action, winningNumber, winningNumber2, winnerSlots } = await request.json()
-    const month = currentMonth()
+    const month = currentMonthVN()
 
     // Validate số suất trúng (dùng chung cho set-slots và winning)
     let slots = 2

@@ -1,38 +1,17 @@
-import { createClient } from '@supabase/supabase-js'
-import { createClient as createServerSupabase } from '@/utils/supabase/server'
 import { NextResponse } from 'next/server'
-
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  { auth: { autoRefreshToken: false, persistSession: false } },
-)
+import { requireAdmin, supabaseAdmin } from '@/utils/supabase/admin'
 
 // POST – Xóa tài khoản user (auth.users + profile, cascade lucky_picks)
 export async function POST(request: Request) {
   try {
+    const auth = await requireAdmin()
+    if (auth.errorResponse) return auth.errorResponse
+    const { caller } = auth
+    const callerRole = caller.role
+
     const { userId } = await request.json()
     if (!userId) {
       return NextResponse.json({ error: 'Thiếu userId' }, { status: 400 })
-    }
-
-    // Xác thực người gọi API
-    const supabase = await createServerSupabase()
-    const {
-      data: { user: caller },
-    } = await supabase.auth.getUser()
-    if (!caller) {
-      return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 })
-    }
-
-    const { data: callerProfile } = await supabaseAdmin
-      .from('profiles')
-      .select('role')
-      .eq('id', caller.id)
-      .single()
-    const callerRole = callerProfile?.role
-    if (callerRole !== 'admin' && callerRole !== 'super_admin') {
-      return NextResponse.json({ error: 'Không có quyền' }, { status: 403 })
     }
 
     if (caller.id === userId) {
