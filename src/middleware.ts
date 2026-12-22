@@ -4,8 +4,8 @@ import {NextResponse, type NextRequest} from 'next/server'
 export async function middleware(request: NextRequest) {
     const {pathname} = request.nextUrl
 
-    // API team-battle tự kiểm tra quyền ở server (tránh gọi auth.getUser() 2 lần)
-    if (pathname.startsWith('/api/team-battle')) {
+    // API public (health check cho cron) & API tự kiểm tra quyền ở server (tránh gọi auth.getUser() 2 lần)
+    if (pathname.startsWith('/api/health') || pathname.startsWith('/api/team-battle')) {
         return NextResponse.next({request})
     }
 
