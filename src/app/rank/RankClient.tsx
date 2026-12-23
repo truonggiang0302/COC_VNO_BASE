@@ -45,11 +45,19 @@ interface RankEntry {
   isMine: boolean
 }
 
+interface RankOption {
+  level: number
+  name: string
+  icon: string | null
+}
+
 interface RankGroup {
   id: number
   name: string
   minRank: number
   maxRank: number
+  minRankName: string
+  maxRankName: string
   isClosed: boolean
   winnerEntryId: number | null
   entryCount: number
@@ -63,6 +71,7 @@ interface RankPayload {
   stale: boolean
   groups: RankGroup[]
   myAccounts: MyAccount[]
+  availableRanks: RankOption[]
 }
 
 function formatTime(iso: string | null): string {
@@ -91,8 +100,8 @@ export default function RankClient() {
 
   // Form tạo bảng của Admin
   const [newName, setNewName] = useState('')
-  const [newMin, setNewMin] = useState('31')
-  const [newMax, setNewMax] = useState('33')
+  const [newMin, setNewMin] = useState('')
+  const [newMax, setNewMax] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -127,6 +136,16 @@ export default function RankClient() {
       setSelectedTag(unregisteredAccounts[0].playerTag)
     }
   }, [selectedTag, unregisteredAccounts])
+
+  useEffect(() => {
+    const ranks = data?.availableRanks ?? []
+    if (ranks.length > 0 && !newMin) {
+      setNewMin(String(ranks[0].level))
+    }
+    if (ranks.length > 0 && !newMax) {
+      setNewMax(String(ranks[ranks.length - 1].level))
+    }
+  }, [data?.availableRanks, newMin, newMax])
 
   const adminCall = async (body: Record<string, unknown>, successMsg?: string) => {
     setBusy(true)
@@ -180,6 +199,10 @@ export default function RankClient() {
     e.preventDefault()
     if (!newName.trim()) {
       toast.error('Vui lòng nhập tên bảng')
+      return
+    }
+    if (newMin === '' || newMax === '') {
+      toast.error('Vui lòng chọn khoảng Rank từ / đến')
       return
     }
     await adminCall(
@@ -273,23 +296,41 @@ export default function RankClient() {
             </div>
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs text-stone-400">Rank từ</label>
-              <input
-                type="number"
-                min={0}
+              <select
                 value={newMin}
                 onChange={(e) => setNewMin(e.target.value)}
-                className="coc-input w-full rounded-lg px-3 py-2 text-sm"
-              />
+                disabled={data.availableRanks.length === 0}
+                className="coc-input w-full rounded-lg px-3 py-2 text-sm disabled:opacity-60"
+              >
+                {data.availableRanks.length === 0 ? (
+                  <option value="">Chưa có dữ liệu</option>
+                ) : (
+                  data.availableRanks.map((r) => (
+                    <option key={r.level} value={r.level}>
+                      {r.name}
+                    </option>
+                  ))
+                )}
+              </select>
             </div>
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs text-stone-400">Rank đến</label>
-              <input
-                type="number"
-                min={0}
+              <select
                 value={newMax}
                 onChange={(e) => setNewMax(e.target.value)}
-                className="coc-input w-full rounded-lg px-3 py-2 text-sm"
-              />
+                disabled={data.availableRanks.length === 0}
+                className="coc-input w-full rounded-lg px-3 py-2 text-sm disabled:opacity-60"
+              >
+                {data.availableRanks.length === 0 ? (
+                  <option value="">Chưa có dữ liệu</option>
+                ) : (
+                  data.availableRanks.map((r) => (
+                    <option key={r.level} value={r.level}>
+                      {r.name}
+                    </option>
+                  ))
+                )}
+              </select>
             </div>
             <div className="sm:col-span-3">
               <button
@@ -337,7 +378,7 @@ export default function RankClient() {
                 {unregisteredAccounts.map((acc) => (
                   <option key={acc.playerTag} value={acc.playerTag}>
                     {acc.playerName || acc.playerTag} ({acc.playerTag})
-                    {acc.rankLevel !== null ? ` • Rank ${acc.rankLevel}` : ''}
+                    {acc.rankName ? ` • ${acc.rankName}` : acc.rankLevel !== null ? ` • Rank ${acc.rankLevel}` : ''}
                     {acc.trophies !== null ? ` • ${acc.trophies.toLocaleString('vi-VN')} cúp` : ''}
                   </option>
                 ))}
@@ -353,7 +394,7 @@ export default function RankClient() {
                 <option value="">-- Chọn bảng --</option>
                 {openGroups.map((g) => (
                   <option key={g.id} value={g.id}>
-                    {g.name} (Rank {g.minRank} → {g.maxRank})
+                    {g.name} ({g.minRankName} → {g.maxRankName})
                   </option>
                 ))}
               </select>
@@ -397,7 +438,7 @@ export default function RankClient() {
                         {group.name}
                       </h3>
                       <span className="rounded-md border border-gold-800 bg-gold-950/50 px-2 py-0.5 text-xs font-bold text-gold-300">
-                        Rank {group.minRank} → {group.maxRank}
+                        {group.minRankName} → {group.maxRankName}
                       </span>
                       <span
                         className={cn(
@@ -540,7 +581,7 @@ export default function RankClient() {
                               </td>
                               <td className="px-4 py-3 text-center">
                                 <span className="rounded-md border border-stone-700 bg-stone-800 px-2 py-0.5 text-xs font-semibold text-stone-200">
-                                  {entry.rankLevel !== null ? `Rank ${entry.rankLevel}` : entry.rankName || '—'}
+                                  {entry.rankName || (entry.rankLevel !== null ? `Rank ${entry.rankLevel}` : '—')}
                                 </span>
                               </td>
                               <td className="px-4 py-3 text-right">

@@ -76,7 +76,23 @@ export async function GET() {
 
     const groups = (groupsRes.data ?? []) as RankGroupRow[]
     const entries = (entriesRes.data ?? []) as unknown as RankEntryRow[]
-    const memberMap = buildMemberMap(clanResult.clan?.memberList)
+    const memberList = clanResult.clan?.memberList ?? []
+    const memberMap = buildMemberMap(memberList)
+
+    // Lấy danh sách các mức rank duy nhất từ tất cả thành viên trong Clan (hiển thị tên rank)
+    const rankMap = new Map<number, { level: number; name: string; icon: string | null }>()
+    memberList.forEach((m) => {
+      const league = getMemberLeagueDisplay(m)
+      if (league.level !== null && !rankMap.has(league.level)) {
+        rankMap.set(league.level, {
+          level: league.level,
+          name: league.name,
+          icon: league.icon,
+        })
+      }
+    })
+    const availableRanks = Array.from(rankMap.values()).sort((a, b) => a.level - b.level)
+    const getRankLabel = (level: number) => rankMap.get(level)?.name ?? `Rank ${level}`
 
     // Xác định các bảng mà user hiện tại có ít nhất 1 acc tham gia
     const myGroupIds = new Set<number>()
@@ -116,6 +132,8 @@ export async function GET() {
         name: g.name,
         minRank: g.min_rank,
         maxRank: g.max_rank,
+        minRankName: getRankLabel(g.min_rank),
+        maxRankName: getRankLabel(g.max_rank),
         isClosed: g.is_closed,
         winnerEntryId: g.winner_entry_id,
         entryCount: groupEntries.length,
@@ -150,6 +168,7 @@ export async function GET() {
       stale: clanResult.stale,
       groups: groupsPayload,
       myAccounts,
+      availableRanks,
     })
   } catch (err) {
     console.error('GET /api/rank error:', err)
