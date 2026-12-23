@@ -20,6 +20,8 @@ import {
   Swords,
   Trash2,
   Trophy,
+  UserCheck,
+  Users,
   X,
 } from 'lucide-react'
 
@@ -34,6 +36,22 @@ interface MatchData {
   pct: number | null
 }
 
+interface BattleRegistration {
+  id: number
+  userId: string
+  ownerName: string
+  playerTag: string
+  playerName: string
+  createdAt: string
+  isMine: boolean
+}
+
+interface MyCocAccount {
+  playerTag: string
+  playerName: string | null
+  registered: boolean
+}
+
 interface BattlePayload {
   status: BattleStatus
   format: number
@@ -43,6 +61,8 @@ interface BattlePayload {
   team1: string[]
   team2: string[]
   matches: MatchData[]
+  registrations?: BattleRegistration[]
+  myAccounts?: MyCocAccount[]
   // Server quyết định: chỉ admin/super_admin mới sửa được (viewer chỉ xem)
   canEdit?: boolean
 }
@@ -133,6 +153,8 @@ export default function TeamBattleClient() {
   const [forbidden, setForbidden] = useState(false)
   const [showReset, setShowReset] = useState(false)
   const [showStartConfirm, setShowStartConfirm] = useState(false)
+  const [selectedRegTag, setSelectedRegTag] = useState('')
+  const [registering, setRegistering] = useState(false)
   const cellSeqRef = useRef<Map<string, number>>(new Map())
 
   // Cấu hình (chỉ sửa được khi status = setup)
@@ -532,6 +554,66 @@ export default function TeamBattleClient() {
   const summaryTab = data.roundsCount
   const perRoundMatches = data.format * 2
 
+  const isPlaceholder = (name: string, prefix: string) => {
+    const trimmed = name.trim()
+    return !trimmed || new RegExp(`^${prefix}\\s*\\d+$`).test(trimmed)
+  }
+
+  const assignToTeam = (team: 1 | 2, playerName: string) => {
+    const prefix = team === 1 ? 'Thành viên 1.' : 'Thành viên 2.'
+    const current = team === 1 ? cfgTeam1 : cfgTeam2
+    const setter = team === 1 ? setCfgTeam1 : setCfgTeam2
+    const teamLabel = team === 1 ? cfgTeam1Name : cfgTeam2Name
+
+    if (current.some((n) => n.trim().toLowerCase() === playerName.trim().toLowerCase())) {
+      toast.error(`${playerName} đã có trong ${teamLabel}`)
+      return
+    }
+    const emptyIdx = current.findIndex((n) => isPlaceholder(n, prefix))
+    if (emptyIdx === -1) {
+      toast.error(`${teamLabel} đã đủ ${cfgFormat} thành viên (${cfgFormat}vs${cfgFormat})!`)
+      return
+    }
+    setter((prev) => prev.map((v, idx) => (idx === emptyIdx ? playerName : v)))
+    toast.success(`Đã xếp ${playerName} vào ${teamLabel} (#${emptyIdx + 1})`)
+  }
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selectedRegTag) {
+      toast.error('Vui lòng chọn tài khoản CoC muốn đăng ký')
+      return
+    }
+    setRegistering(true)
+    try {
+      const res = await fetch('/api/team-battle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'register', playerTag: selectedRegTag }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error || 'Đăng ký thất bại')
+      if (json && typeof json === 'object' && 'status' in json) {
+        applyPayload(json as BattlePayload)
+      }
+      setSelectedRegTag('')
+      toast.success(json.message || 'Đã đăng ký tham gia giải!')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Đăng ký thất bại')
+    } finally {
+      setRegistering(false)
+    }
+  }
+
+  const registrations = data?.registrations ?? []
+  const myUnregisteredAccounts = (data?.myAccounts ?? []).filter((a) => !a.registered)
+
+  useEffect(() => {
+    if (!selectedRegTag && myUnregisteredAccounts.length > 0) {
+      setSelectedRegTag(myUnregisteredAccounts[0].playerTag)
+    }
+  }, [selectedRegTag, myUnregisteredAccounts])
+
   const changeFormat = (n: number) => {
     setCfgFormat(n)
     setCfgTeam1((prev) => resizeNames(prev, n, 'Thành viên 1.'))
@@ -916,6 +998,130 @@ export default function TeamBattleClient() {
           </div>
         </div>
       </section>
+
+      {/* Đăng ký tham gia giải (không phân chia bảng) — chỉ khi setup */}
+      {isSetup && (
+        <section className="stone-card mb-5 rounded-2xl p-4 sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-base font-extrabold text-gold-400 sm:text-lg">
+                <Users className="h-5 w-5" />
+                Đăng ký tham gia giải ({registrations.length} acc)
+              </h3>
+              <p className="mt-0.5 text-xs text-stone-400 sm:text-sm">
+                Thành viên chỉ cần đăng ký acc tham gia — Admin sẽ sắp xếp chia đội sau. Sau khi đăng ký <strong className="text-stone-200">không thể tự hủy</strong>.
+              </p>
+            </div>
+          </div>
+
+          {/* Form đăng ký acc của user */}
+          {(data.myAccounts ?? []).length === 0 ? (
+            <p className="mb-4 rounded-xl border border-stone-800 bg-[#171410] px-4 py-3 text-xs text-stone-400 sm:text-sm">
+              Bạn chưa được Admin gắn tag acc Clash of Clans nào. Hãy liên hệ Admin gắn tag trong Quản trị User để đăng ký.
+            </p>
+          ) : myUnregisteredAccounts.length === 0 ? (
+            <p className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-800/70 bg-emerald-950/30 px-4 py-3 text-xs font-semibold text-emerald-300 sm:text-sm">
+              <UserCheck className="h-4 w-4 shrink-0" />
+              Tất cả {(data.myAccounts ?? []).length} tài khoản CoC của bạn đã đăng ký tham gia giải này.
+            </p>
+          ) : (
+            <form onSubmit={handleRegister} className="mb-4 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+              <select
+                value={selectedRegTag}
+                onChange={(e) => setSelectedRegTag(e.target.value)}
+                className="coc-input flex-1 rounded-xl px-3 py-2.5 text-sm"
+              >
+                {myUnregisteredAccounts.map((acc) => (
+                  <option key={acc.playerTag} value={acc.playerTag}>
+                    {acc.playerName ? `${acc.playerName} (${acc.playerTag})` : acc.playerTag}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                disabled={registering || !selectedRegTag}
+                className="btn-gold flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-extrabold disabled:opacity-50"
+              >
+                {registering ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserCheck className="h-4 w-4" />}
+                Đăng ký tham gia
+              </button>
+            </form>
+          )}
+
+          {/* Danh sách các thành viên đã đăng ký */}
+          {registrations.length === 0 ? (
+            <div className="rounded-xl border border-stone-800 bg-[#171410] px-4 py-6 text-center text-xs text-stone-500 sm:text-sm">
+              Chưa có thành viên nào đăng ký.
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-stone-800 bg-[#171410]">
+              <table className="w-full min-w-[560px] border-collapse text-left text-xs sm:text-sm">
+                <thead>
+                  <tr className="border-b border-stone-800 text-[11px] uppercase tracking-wider text-stone-400">
+                    <th className="w-12 px-3 py-2.5 text-center">#</th>
+                    <th className="px-3 py-2.5">Tài khoản CoC</th>
+                    <th className="px-3 py-2.5">Chủ tài khoản</th>
+                    {canEdit && <th className="px-3 py-2.5 text-right">Xếp nhanh / Xóa</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-800/70">
+                  {registrations.map((reg, idx) => (
+                    <tr key={reg.id} className={reg.isMine ? 'bg-emerald-950/15' : 'hover:bg-stone-800/30'}>
+                      <td className="px-3 py-2.5 text-center font-bold text-stone-500">{idx + 1}</td>
+                      <td className="px-3 py-2.5">
+                        <span className="font-bold text-stone-100">{reg.playerName}</span>
+                        <span className="ml-2 font-mono text-[11px] text-stone-500">{reg.playerTag}</span>
+                        {reg.isMine && (
+                          <span className="ml-2 rounded border border-emerald-800 bg-emerald-950/50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                            Của bạn
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-stone-300">{reg.ownerName}</td>
+                      {canEdit && (
+                        <td className="px-3 py-2.5 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => assignToTeam(1, reg.playerName)}
+                              className="rounded-md border border-gold-700/70 bg-gold-950/40 px-2 py-1 text-[11px] font-bold text-gold-300 transition hover:bg-gold-900/60"
+                            >
+                              + Đội 1
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => assignToTeam(2, reg.playerName)}
+                              className="rounded-md border border-red-800/70 bg-red-950/40 px-2 py-1 text-[11px] font-bold text-red-300 transition hover:bg-red-900/60"
+                            >
+                              + Đội 2
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                if (confirm(`Xóa ${reg.playerName} (${reg.playerTag}) khỏi danh sách đăng ký?`)) {
+                                  postAction(
+                                    { action: 'removeRegistration', registrationId: reg.id },
+                                    `Đã xóa ${reg.playerName} khỏi danh sách đăng ký`,
+                                  ).catch(() => {})
+                                }
+                              }}
+                              title="Xóa khỏi danh sách đăng ký"
+                              className="rounded-md border border-red-900/70 p-1 text-red-400 transition hover:bg-red-950 disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Cấu hình — chỉ khi setup */}
       {isSetup && (

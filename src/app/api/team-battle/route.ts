@@ -1,6 +1,7 @@
 import { createClient as createServerSupabase } from '@/utils/supabase/server'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/utils/supabase/admin'
+import { fetchClanData, normalizeCocTag } from '@/lib/coc'
 
 export const dynamic = 'force-dynamic'
 
@@ -106,18 +107,65 @@ async function ensureState(): Promise<BattleStateRow> {
   return data as BattleStateRow
 }
 
-async function loadPayload(canEdit = false) {
+async function loadPayload(canEdit = false, userId?: string) {
   // User thường chỉ xem: chưa có giải thì trả payload mặc định trong bộ nhớ,
   // không INSERT dòng state mới (GET không được ghi dữ liệu).
   const existing = await getState()
   const state = existing ?? (canEdit ? await ensureState() : defaultStateRow())
-  const { data: matches, error } = await supabaseAdmin
-    .from('team_battle_matches')
-    .select('round, side, attacker_idx, defender_idx, stars, pct')
-    .order('round')
-    .order('side')
-    .order('attacker_idx')
-  if (error) throw error
+
+  const [matchesRes, regsRes, myAccRes, clanResult] = await Promise.all([
+    supabaseAdmin
+      .from('team_battle_matches')
+      .select('round, side, attacker_idx, defender_idx, stars, pct')
+      .order('round')
+      .order('side')
+      .order('attacker_idx'),
+    supabaseAdmin
+      .from('team_battle_registrations')
+      .select('id, user_id, player_tag, player_name, created_at, profiles:user_id ( name, email )')
+      .order('created_at', { ascending: true }),
+    userId
+      ? supabaseAdmin
+          .from('user_coc_accounts')
+          .select('player_tag')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: true })
+      : Promise.resolve({ data: [] as Array<{ player_tag: string }>, error: null }),
+    fetchClanData(),
+  ])
+
+  if (matchesRes.error) throw matchesRes.error
+
+  const memberNameByTag = new Map<string, string>()
+  ;(clanResult.clan?.memberList ?? []).forEach((m) => {
+    memberNameByTag.set(normalizeCocTag(m.tag), m.name)
+  })
+
+  const regs = regsRes.error ? [] : (regsRes.data ?? [])
+  const registeredTags = new Set(regs.map((r) => normalizeCocTag(r.player_tag as string)))
+
+  const registrations = regs.map((r) => {
+    const p = r.profiles as unknown as { name?: string | null; email?: string | null } | null
+    const tag = normalizeCocTag(r.player_tag as string)
+    return {
+      id: r.id as number,
+      userId: r.user_id as string,
+      ownerName: p?.name?.trim() || p?.email || 'Không rõ',
+      playerTag: tag,
+      playerName: memberNameByTag.get(tag) ?? (r.player_name as string),
+      createdAt: r.created_at as string,
+      isMine: userId ? r.user_id === userId : false,
+    }
+  })
+
+  const myAccounts = (myAccRes.data ?? []).map((a) => {
+    const tag = normalizeCocTag(a.player_tag as string)
+    return {
+      playerTag: tag,
+      playerName: memberNameByTag.get(tag) ?? null,
+      registered: registeredTags.has(tag),
+    }
+  })
 
   return {
     status: state.status,
@@ -127,7 +175,7 @@ async function loadPayload(canEdit = false) {
     team2Name: state.team2_name,
     team1: state.team1 ?? [],
     team2: state.team2 ?? [],
-    matches: ((matches ?? []) as MatchRow[]).map((m) => ({
+    matches: ((matchesRes.data ?? []) as MatchRow[]).map((m) => ({
       round: m.round,
       side: m.side,
       attackerIdx: m.attacker_idx,
@@ -135,6 +183,8 @@ async function loadPayload(canEdit = false) {
       stars: m.stars,
       pct: m.pct === null ? null : Number(m.pct),
     })),
+    registrations,
+    myAccounts,
     canEdit,
   }
 }
@@ -145,7 +195,7 @@ export async function GET() {
   if (!profile) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 })
 
   try {
-    return NextResponse.json(await loadPayload(isAdminProfile(profile)))
+    return NextResponse.json(await loadPayload(isAdminProfile(profile), profile.id))
   } catch (err) {
     console.error('Get team battle error:', err)
     return NextResponse.json({ error: 'Lỗi tải dữ liệu giải đấu' }, { status: 500 })
@@ -153,14 +203,91 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  // Sửa dữ liệu: chỉ admin/super_admin (viewer gọi POST luôn bị 403).
   const profile = await getProfile()
-  if (!isAdminProfile(profile)) return NextResponse.json({ error: 'Chỉ admin/super_admin mới có quyền thao tác' }, { status: 403 })
+  if (!profile) return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 })
 
   try {
     const body = await request.json().catch(() => ({}))
     const action = typeof body.action === 'string' ? body.action : ''
+
+    // Thành viên đăng ký tham gia giải (không phân bảng, khóa cứng sau khi đăng ký)
+    if (action === 'register') {
+      const state = await getState()
+      if (state && state.status !== 'setup') {
+        return NextResponse.json(
+          { error: 'Giải đã bắt đầu hoặc kết thúc, không thể đăng ký thêm' },
+          { status: 400 },
+        )
+      }
+      const playerTag = normalizeCocTag(typeof body.playerTag === 'string' ? body.playerTag : '')
+      if (!playerTag) {
+        return NextResponse.json({ error: 'Vui lòng chọn tài khoản CoC để đăng ký' }, { status: 400 })
+      }
+
+      const { data: ownership } = await supabaseAdmin
+        .from('user_coc_accounts')
+        .select('id')
+        .eq('user_id', profile.id)
+        .eq('player_tag', playerTag)
+        .maybeSingle()
+
+      if (!ownership) {
+        return NextResponse.json(
+          { error: `Tài khoản ${playerTag} chưa được Admin gắn cho bạn` },
+          { status: 403 },
+        )
+      }
+
+      const clanResult = await fetchClanData()
+      const member = (clanResult.clan?.memberList ?? []).find(
+        (m) => normalizeCocTag(m.tag) === playerTag,
+      )
+      const playerName = member?.name ?? playerTag
+
+      const { error: insErr } = await supabaseAdmin
+        .from('team_battle_registrations')
+        .insert({
+          user_id: profile.id,
+          player_tag: playerTag,
+          player_name: playerName,
+        })
+
+      if (insErr) {
+        if (insErr.code === '23505') {
+          return NextResponse.json(
+            { error: `Tài khoản ${playerTag} đã đăng ký tham gia giải rồi` },
+            { status: 409 },
+          )
+        }
+        return NextResponse.json({ error: insErr.message }, { status: 400 })
+      }
+
+      return NextResponse.json({
+        ok: true,
+        message: `Đã đăng ký ${playerName} (${playerTag}) tham gia giải!`,
+        ...(await loadPayload(isAdminProfile(profile), profile.id)),
+      })
+    }
+
+    // Các thao tác còn lại chỉ dành cho admin/super_admin
+    if (!isAdminProfile(profile)) {
+      return NextResponse.json({ error: 'Chỉ admin/super_admin mới có quyền thao tác' }, { status: 403 })
+    }
+
     const state = await ensureState()
+
+    if (action === 'removeRegistration') {
+      const registrationId = Number(body.registrationId)
+      if (!Number.isInteger(registrationId) || registrationId <= 0) {
+        return NextResponse.json({ error: 'ID đăng ký không hợp lệ' }, { status: 400 })
+      }
+      const { error: delErr } = await supabaseAdmin
+        .from('team_battle_registrations')
+        .delete()
+        .eq('id', registrationId)
+      if (delErr) throw delErr
+      return NextResponse.json({ ok: true, ...(await loadPayload(true, profile.id)) })
+    }
 
     if (action === 'reset') {
       if (state.status === 'running') {
@@ -168,9 +295,11 @@ export async function POST(request: Request) {
       }
       const { error: delMatches } = await supabaseAdmin.from('team_battle_matches').delete().neq('id', 0)
       if (delMatches) throw delMatches
+      // Xóa luôn danh sách đăng ký khi reset giải (bỏ qua nếu bảng chưa được tạo)
+      await supabaseAdmin.from('team_battle_registrations').delete().neq('id', 0)
       const { error: delState } = await supabaseAdmin.from('team_battle_state').delete().eq('id', 1)
       if (delState) throw delState
-      return NextResponse.json({ ok: true, ...(await loadPayload(true)) })
+      return NextResponse.json({ ok: true, ...(await loadPayload(true, profile.id)) })
     }
 
     if (action === 'saveConfig') {
