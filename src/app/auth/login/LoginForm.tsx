@@ -31,15 +31,16 @@ export default function LoginForm() {
       password,
     })
 
-    setLoading(false)
-
     if (error) {
+      setLoading(false)
       toast.error(error.message === 'Invalid login credentials'
         ? 'Email hoặc mật khẩu không đúng'
         : error.message)
       return
     }
 
+    await fetch('/api/auth/touch-login', { method: 'POST' }).catch(() => {})
+    setLoading(false)
     toast.success('Đăng nhập thành công!')
     router.push('/')
     router.refresh()

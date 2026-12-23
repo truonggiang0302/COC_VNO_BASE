@@ -24,6 +24,7 @@ export default function LoginForm() {
       toast.error(error.message)
       setLoading(false)
     } else {
+      await fetch('/api/auth/touch-login', { method: 'POST' }).catch(() => {})
       toast.success('Đăng nhập thành công!')
       router.push('/admin/dashboard')
       router.refresh()

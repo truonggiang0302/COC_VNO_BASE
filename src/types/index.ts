@@ -33,6 +33,7 @@ export interface Profile {
   name: string
   role: UserRole
   created_at: string
+  last_active_at?: string | null
 }
 
 export interface BaseFilters {

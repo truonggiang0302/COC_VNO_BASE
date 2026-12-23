@@ -36,6 +36,7 @@ export interface CocLeague {
     tiny?: string
     small?: string
     medium?: string
+    large?: string
   }
 }
 
@@ -46,6 +47,7 @@ export interface CocMember {
   townHallLevel: number
   expLevel: number
   league?: CocLeague
+  leagueTier?: CocLeague
   trophies: number
   builderBaseTrophies?: number
   clanRank: number

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import toast from 'react-hot-toast'
 import { createClient } from '@/utils/supabase/client'
 import type { Profile, UserRole } from '@/types'
@@ -28,8 +28,35 @@ type CocAccountRow = {
   created_at: string
 }
 
+type ClanMemberOption = {
+  tag: string
+  name: string
+  townHallLevel: number
+}
+
 type UserDisplay = Profile & {
   tag?: string
+}
+
+function formatLastActive(iso?: string | null): { label: string; full: string } {
+  if (!iso) return { label: 'Chưa ghi nhận', full: '' }
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return { label: 'Chưa ghi nhận', full: '' }
+  const full = d.toLocaleString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  })
+  const diffMin = Math.floor((Date.now() - d.getTime()) / 60000)
+  if (diffMin < 1) return { label: 'Vừa xong', full }
+  if (diffMin < 60) return { label: `${diffMin} phút trước`, full }
+  const diffHour = Math.floor(diffMin / 60)
+  if (diffHour < 24) return { label: `${diffHour} giờ trước`, full }
+  const diffDay = Math.floor(diffHour / 24)
+  if (diffDay < 7) return { label: `${diffDay} ngày trước`, full }
+  return { label: d.toLocaleDateString('vi-VN'), full }
 }
 
 export default function UserManage() {
@@ -47,9 +74,30 @@ export default function UserManage() {
   const [savingName, setSavingName] = useState(false)
   const [editingTag, setEditingTag] = useState<string | null>(null)
   const [editingTagValue, setEditingTagValue] = useState('')
+  const [manualTagMode, setManualTagMode] = useState(false)
   const [savingTag, setSavingTag] = useState(false)
   const [cocAccounts, setCocAccounts] = useState<CocAccountRow[]>([])
+  const [clanMembers, setClanMembers] = useState<ClanMemberOption[]>([])
   const [removingTagId, setRemovingTagId] = useState<number | null>(null)
+
+  const assignedTags = useMemo(
+    () => new Set(cocAccounts.map((a) => a.player_tag.toUpperCase())),
+    [cocAccounts],
+  )
+
+  const availableMembers = useMemo(
+    () =>
+      clanMembers
+        .filter((m) => !assignedTags.has(m.tag.toUpperCase()))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [clanMembers, assignedTags],
+  )
+
+  const memberNameByTag = useMemo(() => {
+    const map = new Map<string, string>()
+    clanMembers.forEach((m) => map.set(m.tag.toUpperCase(), m.name))
+    return map
+  }, [clanMembers])
   const [myUserId, setMyUserId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Profile | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -59,9 +107,10 @@ export default function UserManage() {
 
   const loadUsers = async () => {
     setLoading(true)
-    const [profilesRes, cocRes] = await Promise.all([
+    const [profilesRes, cocRes, clanRes] = await Promise.all([
       supabase.from('profiles').select('*').order('created_at', { ascending: false }),
       fetch('/api/admin/coc-accounts').then((r) => (r.ok ? r.json() : [])).catch(() => []),
+      fetch('/api/coc/clan').then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ])
 
     if (profilesRes.error) {
@@ -71,6 +120,15 @@ export default function UserManage() {
     }
     if (Array.isArray(cocRes)) {
       setCocAccounts(cocRes as CocAccountRow[])
+    }
+    if (Array.isArray(clanRes?.clan?.memberList)) {
+      setClanMembers(
+        clanRes.clan.memberList.map((m: { tag: string; name: string; townHallLevel: number }) => ({
+          tag: m.tag,
+          name: m.name,
+          townHallLevel: m.townHallLevel,
+        })),
+      )
     }
     setLoading(false)
   }
@@ -114,16 +172,18 @@ export default function UserManage() {
   const handleStartEditTag = (user: UserDisplay) => {
     setEditingTag(user.id)
     setEditingTagValue('')
+    setManualTagMode(availableMembers.length === 0)
   }
 
   const handleCancelEditTag = () => {
     setEditingTag(null)
     setEditingTagValue('')
+    setManualTagMode(false)
   }
 
   const handleSaveTag = async (userId: string) => {
     if (!editingTagValue.trim()) {
-      toast.error('Vui lòng nhập player tag (vd: #9LR8C8P2C)')
+      toast.error('Vui lòng chọn thành viên hoặc nhập player tag (vd: #9LR8C8P2C)')
       return
     }
     setSavingTag(true)
@@ -142,6 +202,7 @@ export default function UserManage() {
       setCocAccounts((prev) => [...prev, data.account as CocAccountRow])
       setEditingTag(null)
       setEditingTagValue('')
+      setManualTagMode(false)
     }
     setSavingTag(false)
   }
@@ -382,6 +443,7 @@ export default function UserManage() {
                 <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-stone-500">Tag</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-stone-500">Tên</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-stone-500">Vai trò</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-stone-500 hidden md:table-cell">Hoạt động gần nhất</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-stone-500 hidden sm:table-cell">Ngày tạo</th>
                 <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-stone-500">Thao tác</th>
               </tr>
@@ -389,13 +451,13 @@ export default function UserManage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-stone-500">
+                  <td colSpan={7} className="py-12 text-center text-stone-500">
                     <Loader2 className="mx-auto h-5 w-5 animate-spin" />
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-stone-500">
+                  <td colSpan={7} className="py-12 text-center text-stone-500">
                     Chưa có người dùng nào
                   </td>
                 </tr>
@@ -415,43 +477,92 @@ export default function UserManage() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         {cocAccounts
                           .filter((a) => a.user_id === user.id)
-                          .map((acc) => (
-                            <span
-                              key={acc.id}
-                              className="inline-flex items-center gap-1 rounded border border-gold-800/60 bg-gold-950/40 px-1.5 py-0.5 font-mono text-[11px] text-gold-300"
-                            >
-                              {acc.player_tag}
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveTag(acc)}
-                                disabled={removingTagId === acc.id}
-                                title={`Gỡ tag ${acc.player_tag}`}
-                                className="text-stone-400 transition-colors hover:text-red-400 disabled:opacity-50"
+                          .map((acc) => {
+                            const memberName = memberNameByTag.get(acc.player_tag.toUpperCase())
+                            return (
+                              <span
+                                key={acc.id}
+                                title={memberName ? `${memberName} (${acc.player_tag})` : acc.player_tag}
+                                className="inline-flex items-center gap-1 rounded border border-gold-800/60 bg-gold-950/40 px-1.5 py-0.5 text-[11px] text-gold-300"
                               >
-                                <X className="h-3 w-3" />
-                              </button>
-                            </span>
-                          ))}
+                                {memberName ? (
+                                  <>
+                                    <span className="font-semibold text-stone-100">{memberName}</span>
+                                    <span className="font-mono text-[10px] text-gold-400/80">{acc.player_tag}</span>
+                                  </>
+                                ) : (
+                                  <span className="font-mono">{acc.player_tag}</span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveTag(acc)}
+                                  disabled={removingTagId === acc.id}
+                                  title={`Gỡ tag ${acc.player_tag}`}
+                                  className="text-stone-400 transition-colors hover:text-red-400 disabled:opacity-50"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </span>
+                            )
+                          })}
 
                         {editingTag === user.id ? (
-                          <div className="flex items-center gap-1">
-                            <input
-                              type="text"
-                              value={editingTagValue}
-                              onChange={e => setEditingTagValue(e.target.value)}
-                              placeholder="#9LR8C8P2C"
-                              className="coc-input w-28 rounded px-1.5 py-0.5 font-mono text-xs"
-                              autoFocus
-                              onKeyDown={e => {
-                                if (e.key === 'Enter') handleSaveTag(user.id)
-                                if (e.key === 'Escape') handleCancelEditTag()
-                              }}
-                            />
+                          <div className="flex flex-wrap items-center gap-1">
+                            {!manualTagMode && availableMembers.length > 0 ? (
+                              <select
+                                value={editingTagValue}
+                                onChange={(e) => {
+                                  if (e.target.value === '__manual__') {
+                                    setManualTagMode(true)
+                                    setEditingTagValue('')
+                                  } else {
+                                    setEditingTagValue(e.target.value)
+                                  }
+                                }}
+                                className="coc-input max-w-[220px] rounded px-1.5 py-0.5 text-xs"
+                                autoFocus
+                              >
+                                <option value="">-- Chọn thành viên --</option>
+                                {availableMembers.map((m) => (
+                                  <option key={m.tag} value={m.tag}>
+                                    {m.name} ({m.tag}) • TH{m.townHallLevel}
+                                  </option>
+                                ))}
+                                <option value="__manual__">✍️ Nhập tag thủ công...</option>
+                              </select>
+                            ) : (
+                              <>
+                                <input
+                                  type="text"
+                                  value={editingTagValue}
+                                  onChange={e => setEditingTagValue(e.target.value)}
+                                  placeholder="#9LR8C8P2C"
+                                  className="coc-input w-28 rounded px-1.5 py-0.5 font-mono text-xs"
+                                  autoFocus
+                                  onKeyDown={e => {
+                                    if (e.key === 'Enter') handleSaveTag(user.id)
+                                    if (e.key === 'Escape') handleCancelEditTag()
+                                  }}
+                                />
+                                {availableMembers.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setManualTagMode(false)
+                                      setEditingTagValue('')
+                                    }}
+                                    className="text-[10px] text-stone-400 underline hover:text-gold-400"
+                                  >
+                                    Chọn list
+                                  </button>
+                                )}
+                              </>
+                            )}
                             <button
                               type="button"
                               onClick={() => handleSaveTag(user.id)}
-                              disabled={savingTag}
-                              className="text-army-400 hover:text-army-300 transition-colors disabled:opacity-50"
+                              disabled={savingTag || !editingTagValue.trim()}
+                              className="text-army-400 hover:text-army-300 transition-colors disabled:opacity-40"
                             >
                               <Check className="h-3.5 w-3.5" />
                             </button>
@@ -519,6 +630,16 @@ export default function UserManage() {
                       <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase', ROLE_COLORS[user.role])}>
                         {ROLE_LABELS[user.role]}
                       </span>
+                    </td>
+                    <td className="hidden px-4 py-3 text-xs text-stone-400 md:table-cell">
+                      {(() => {
+                        const info = formatLastActive(user.last_active_at)
+                        return (
+                          <span title={info.full || undefined} className={user.last_active_at ? 'text-stone-300' : 'italic text-stone-600'}>
+                            {info.label}
+                          </span>
+                        )
+                      })()}
                     </td>
                     <td className="hidden px-4 py-3 text-xs text-stone-600 sm:table-cell">
                       {new Date(user.created_at).toLocaleDateString('vi-VN')}

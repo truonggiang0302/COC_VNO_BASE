@@ -284,7 +284,7 @@ export default function AboutClient({
           <Shield className="mx-auto mb-3 h-10 w-10 text-stone-600" />
           <h2 className="text-base font-bold text-stone-300">Chưa có dữ liệu Clan</h2>
           <p className="mt-1 text-sm text-stone-500">
-            Hãy đảm bảo đã thêm biến môi trường <code className="text-gold-400">COC_API_TOKEN</code> trên Vercel và chạy file SQL <code className="text-gold-400">supabase-coc-integration.sql</code>.
+            Hãy đảm bảo đã thêm biến môi trường <code className="text-gold-400">COC_API_TOKEN</code> trên Vercel và chạy file SQL <code className="text-gold-400">supabase/08_coc_integration.sql</code>.
           </p>
         </section>
       )}
@@ -354,6 +354,13 @@ export default function AboutClient({
                 filteredMembers.map((m, idx) => {
                   const owner = ownerByTag.get(m.tag.toUpperCase())
                   const role = ROLE_META[m.role] ?? ROLE_META.member
+                  const displayLeague = m.leagueTier ?? m.league
+                  const leagueIcon =
+                    m.leagueTier?.iconUrls?.small ??
+                    m.leagueTier?.iconUrls?.large ??
+                    m.league?.iconUrls?.small ??
+                    m.league?.iconUrls?.medium
+                  const leagueName = displayLeague?.name || 'Unranked'
                   return (
                     <tr
                       key={m.tag}
@@ -367,13 +374,13 @@ export default function AboutClient({
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2.5">
-                          {m.league?.iconUrls?.small ? (
+                          {leagueIcon ? (
                             <Image
-                              src={m.league.iconUrls.small}
-                              alt={m.league.name}
+                              src={leagueIcon}
+                              alt={leagueName}
                               width={28}
                               height={28}
-                              className="shrink-0"
+                              className="shrink-0 object-contain"
                             />
                           ) : (
                             <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-stone-800 text-[10px] font-bold text-stone-500">
@@ -411,7 +418,7 @@ export default function AboutClient({
                           {m.trophies.toLocaleString('vi-VN')}
                         </div>
                         <div className="text-[11px] text-stone-500">
-                          {m.league?.name || 'Unranked'}
+                          {leagueName}
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right text-xs">
