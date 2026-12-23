@@ -6,7 +6,7 @@ import { createClient } from '@/utils/supabase/client'
 import type { Profile, UserRole } from '@/types'
 import { cn } from '@/lib/cn'
 import DeleteConfirmModal from './DeleteConfirmModal'
-import { Shield, Loader2, UserPlus, UserCog, Pencil, Check, X, Trash2, KeyRound } from 'lucide-react'
+import { Shield, Loader2, UserPlus, UserCog, Pencil, Check, X, Trash2, KeyRound, Plus } from 'lucide-react'
 
 const ROLE_LABELS: Record<UserRole, string> = {
   super_admin: 'Super Admin',
@@ -18,6 +18,14 @@ const ROLE_COLORS: Record<UserRole, string> = {
   super_admin: 'bg-red-950 text-red-400 border border-red-800',
   admin: 'bg-gold-950 text-gold-400 border border-gold-800',
   viewer: 'bg-stone-800 text-stone-400 border border-stone-700',
+}
+
+type CocAccountRow = {
+  id: number
+  user_id: string
+  player_tag: string
+  note: string | null
+  created_at: string
 }
 
 type UserDisplay = Profile & {
@@ -40,6 +48,8 @@ export default function UserManage() {
   const [editingTag, setEditingTag] = useState<string | null>(null)
   const [editingTagValue, setEditingTagValue] = useState('')
   const [savingTag, setSavingTag] = useState(false)
+  const [cocAccounts, setCocAccounts] = useState<CocAccountRow[]>([])
+  const [removingTagId, setRemovingTagId] = useState<number | null>(null)
   const [myUserId, setMyUserId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Profile | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -49,15 +59,18 @@ export default function UserManage() {
 
   const loadUsers = async () => {
     setLoading(true)
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .order('created_at', { ascending: false })
+    const [profilesRes, cocRes] = await Promise.all([
+      supabase.from('profiles').select('*').order('created_at', { ascending: false }),
+      fetch('/api/admin/coc-accounts').then((r) => (r.ok ? r.json() : [])).catch(() => []),
+    ])
 
-    if (error) {
+    if (profilesRes.error) {
       toast.error('Không thể tải danh sách user')
     } else {
-      setUsers(data as UserDisplay[])
+      setUsers(profilesRes.data as UserDisplay[])
+    }
+    if (Array.isArray(cocRes)) {
+      setCocAccounts(cocRes as CocAccountRow[])
     }
     setLoading(false)
   }
@@ -100,7 +113,7 @@ export default function UserManage() {
 
   const handleStartEditTag = (user: UserDisplay) => {
     setEditingTag(user.id)
-    setEditingTagValue(user.tag ?? '')
+    setEditingTagValue('')
   }
 
   const handleCancelEditTag = () => {
@@ -109,24 +122,45 @@ export default function UserManage() {
   }
 
   const handleSaveTag = async (userId: string) => {
+    if (!editingTagValue.trim()) {
+      toast.error('Vui lòng nhập player tag (vd: #9LR8C8P2C)')
+      return
+    }
     setSavingTag(true)
-    const res = await fetch('/api/admin/update-profile', {
+    const res = await fetch('/api/admin/coc-accounts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId, tag: editingTagValue.trim() }),
+      body: JSON.stringify({ userId, playerTag: editingTagValue.trim() }),
     })
 
     const data = await res.json()
 
     if (!res.ok) {
-      toast.error('Cập nhật tag thất bại: ' + data.error)
+      toast.error('Gắn tag thất bại: ' + data.error)
     } else {
-      toast.success('Đã cập nhật tag!')
+      toast.success(`Đã gắn tag ${data.account?.player_tag || ''}!`)
+      setCocAccounts((prev) => [...prev, data.account as CocAccountRow])
       setEditingTag(null)
       setEditingTagValue('')
-      loadUsers()
     }
     setSavingTag(false)
+  }
+
+  const handleRemoveTag = async (account: CocAccountRow) => {
+    setRemovingTagId(account.id)
+    const res = await fetch('/api/admin/coc-accounts', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: account.id }),
+    })
+    const data = await res.json()
+    if (!res.ok) {
+      toast.error('Gỡ tag thất bại: ' + data.error)
+    } else {
+      toast.success(`Đã gỡ tag ${account.player_tag}`)
+      setCocAccounts((prev) => prev.filter((a) => a.id !== account.id))
+    }
+    setRemovingTagId(null)
   }
 
   useEffect(() => {
@@ -378,47 +412,68 @@ export default function UserManage() {
                       {user.email}
                     </td>
                     <td className="px-4 py-3 text-stone-300 text-xs">
-                      {editingTag === user.id ? (
-                        <div className="flex items-center gap-1">
-                          <input
-                            type="text"
-                            value={editingTagValue}
-                            onChange={e => setEditingTagValue(e.target.value)}
-                            placeholder="#9LR8C8P2C"
-                            className="coc-input w-full min-w-[110px] rounded px-1.5 py-1 font-mono text-xs"
-                            autoFocus
-                            onKeyDown={e => {
-                              if (e.key === 'Enter') handleSaveTag(user.id)
-                              if (e.key === 'Escape') handleCancelEditTag()
-                            }}
-                          />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {cocAccounts
+                          .filter((a) => a.user_id === user.id)
+                          .map((acc) => (
+                            <span
+                              key={acc.id}
+                              className="inline-flex items-center gap-1 rounded border border-gold-800/60 bg-gold-950/40 px-1.5 py-0.5 font-mono text-[11px] text-gold-300"
+                            >
+                              {acc.player_tag}
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveTag(acc)}
+                                disabled={removingTagId === acc.id}
+                                title={`Gỡ tag ${acc.player_tag}`}
+                                className="text-stone-400 transition-colors hover:text-red-400 disabled:opacity-50"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </span>
+                          ))}
+
+                        {editingTag === user.id ? (
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="text"
+                              value={editingTagValue}
+                              onChange={e => setEditingTagValue(e.target.value)}
+                              placeholder="#9LR8C8P2C"
+                              className="coc-input w-28 rounded px-1.5 py-0.5 font-mono text-xs"
+                              autoFocus
+                              onKeyDown={e => {
+                                if (e.key === 'Enter') handleSaveTag(user.id)
+                                if (e.key === 'Escape') handleCancelEditTag()
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleSaveTag(user.id)}
+                              disabled={savingTag}
+                              className="text-army-400 hover:text-army-300 transition-colors disabled:opacity-50"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleCancelEditTag}
+                              className="text-stone-500 hover:text-stone-300 transition-colors"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ) : (
                           <button
-                            onClick={() => handleSaveTag(user.id)}
-                            disabled={savingTag}
-                            className="text-army-400 hover:text-army-300 transition-colors"
-                          >
-                            <Check className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            onClick={handleCancelEditTag}
-                            className="text-stone-500 hover:text-stone-300 transition-colors"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-xs text-stone-400">
-                            {user.tag || <span className="italic text-stone-600">-</span>}
-                          </span>
-                          <button
+                            type="button"
                             onClick={() => handleStartEditTag(user)}
-                            className="text-stone-600 hover:text-gold-400 transition-colors opacity-0 group-hover:opacity-100"
+                            className="inline-flex items-center gap-0.5 rounded border border-dashed border-stone-700 px-1.5 py-0.5 text-[10px] text-stone-400 transition-colors hover:border-gold-700 hover:text-gold-400"
                           >
-                            <Pencil className="h-3 w-3" />
+                            <Plus className="h-3 w-3" />
+                            Tag
                           </button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-stone-300 text-xs">
                       {editingName === user.id ? (
