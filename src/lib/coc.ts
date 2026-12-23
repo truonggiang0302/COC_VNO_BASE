@@ -24,21 +24,34 @@ export function encodeCocTag(tag: string): string {
 }
 
 /**
- * Tự động suy ra mức rank dạng số (vd: 31, 32, 33, 34, 35) từ leagueTier (hoặc league cũ).
- * CoC API mới dùng id dạng 10500031 cho Rank 31; fallback tách số từ tên rank.
+ * Tự động suy ra mức rank dạng số từ leagueTier (hoặc league cũ).
+ * CoC API v1 dùng id 9 chữ số dạng 105000033 cho Electro 33, 105000034+ cho Legend III/II/I.
  */
 export function extractRankLevel(member: Pick<CocMember, 'leagueTier' | 'league'>): number | null {
   const tier = member.leagueTier
   if (tier) {
+    if (typeof tier.id === 'number' && tier.id >= 105000000 && tier.id < 106000000) {
+      return tier.id - 105000000
+    }
     if (typeof tier.id === 'number' && tier.id >= 10500000 && tier.id < 10600000) {
       return tier.id - 10500000
     }
     if (tier.name) {
+      const normalized = tier.name.trim().toLowerCase()
+      if (/^legend\s*(iii|3)$/.test(normalized)) return 34
+      if (/^legend\s*(ii|2)$/.test(normalized)) return 35
+      if (/^legend\s*(i|1)$/.test(normalized)) return 36
+      if (/^legend(\s+league)?$/.test(normalized)) return 34
       const m = tier.name.match(/(\d+)\s*$/)
       if (m) return Number(m[1])
     }
   }
   if (member.league?.name) {
+    const normalized = member.league.name.trim().toLowerCase()
+    if (/^legend\s*(iii|3)$/.test(normalized)) return 34
+    if (/^legend\s*(ii|2)$/.test(normalized)) return 35
+    if (/^legend\s*(i|1)$/.test(normalized)) return 36
+    if (/^legend(\s+league)?$/.test(normalized)) return 34
     const m = member.league.name.match(/(\d+)\s*$/)
     if (m) return Number(m[1])
   }

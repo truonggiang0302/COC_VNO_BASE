@@ -517,6 +517,17 @@ export default function TeamBattleClient() {
     }
   }
 
+  const myUnregisteredAccounts = useMemo(
+    () => (data?.myAccounts ?? []).filter((a) => !a.registered),
+    [data?.myAccounts],
+  )
+
+  useEffect(() => {
+    if (!selectedRegTag && myUnregisteredAccounts.length > 0) {
+      setSelectedRegTag(myUnregisteredAccounts[0].playerTag)
+    }
+  }, [selectedRegTag, myUnregisteredAccounts])
+
   if (loading) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-20 text-center text-stone-400">
@@ -606,13 +617,6 @@ export default function TeamBattleClient() {
   }
 
   const registrations = data?.registrations ?? []
-  const myUnregisteredAccounts = (data?.myAccounts ?? []).filter((a) => !a.registered)
-
-  useEffect(() => {
-    if (!selectedRegTag && myUnregisteredAccounts.length > 0) {
-      setSelectedRegTag(myUnregisteredAccounts[0].playerTag)
-    }
-  }, [selectedRegTag, myUnregisteredAccounts])
 
   const changeFormat = (n: number) => {
     setCfgFormat(n)
