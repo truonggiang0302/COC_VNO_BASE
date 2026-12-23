@@ -23,6 +23,47 @@ export function encodeCocTag(tag: string): string {
   return encodeURIComponent(normalizeCocTag(tag))
 }
 
+/**
+ * Tự động suy ra mức rank dạng số (vd: 31, 32, 33, 34, 35) từ leagueTier (hoặc league cũ).
+ * CoC API mới dùng id dạng 10500031 cho Rank 31; fallback tách số từ tên rank.
+ */
+export function extractRankLevel(member: Pick<CocMember, 'leagueTier' | 'league'>): number | null {
+  const tier = member.leagueTier
+  if (tier) {
+    if (typeof tier.id === 'number' && tier.id >= 10500000 && tier.id < 10600000) {
+      return tier.id - 10500000
+    }
+    if (tier.name) {
+      const m = tier.name.match(/(\d+)\s*$/)
+      if (m) return Number(m[1])
+    }
+  }
+  if (member.league?.name) {
+    const m = member.league.name.match(/(\d+)\s*$/)
+    if (m) return Number(m[1])
+  }
+  return null
+}
+
+export function getMemberLeagueDisplay(member: Pick<CocMember, 'leagueTier' | 'league'>): {
+  name: string
+  icon: string | null
+  level: number | null
+} {
+  const displayLeague = member.leagueTier ?? member.league
+  const icon =
+    member.leagueTier?.iconUrls?.small ??
+    member.leagueTier?.iconUrls?.large ??
+    member.league?.iconUrls?.small ??
+    member.league?.iconUrls?.medium ??
+    null
+  return {
+    name: displayLeague?.name || 'Unranked',
+    icon,
+    level: extractRankLevel(member),
+  }
+}
+
 export interface CocBadgeUrls {
   small?: string
   medium?: string

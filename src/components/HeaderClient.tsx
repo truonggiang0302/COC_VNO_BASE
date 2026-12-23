@@ -7,7 +7,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import {
   ChevronDown,
-  Dices,
+  Crown,
   Home,
   Info,
   KeyRound,
@@ -16,6 +16,7 @@ import {
   Menu,
   Settings,
   Swords,
+  Trophy,
   X,
 } from 'lucide-react'
 import { createClient } from '@/utils/supabase/client'
@@ -28,11 +29,10 @@ export interface HeaderUser {
   role: UserRole
 }
 
-const NAV_ITEMS = [
-  { href: '/', label: 'Trang chủ', icon: Home },
-  { href: '/about', label: 'Giới thiệu', icon: Info },
-  { href: '/lucky-number', label: 'Giải đấu CWL', icon: Dices },
-  { href: '/team-battle', label: 'Đấu tổ đội', icon: Swords },
+const TOURNAMENT_SUB_ITEMS = [
+  { href: '/lucky-number', label: 'Champion War League (CWL)', shortLabel: 'CWL', icon: Crown },
+  { href: '/team-battle', label: 'Đấu tổ đội', shortLabel: 'Đấu tổ đội', icon: Swords },
+  { href: '/rank', label: 'Rank', shortLabel: 'Rank', icon: Trophy },
 ] as const
 
 export default function HeaderClient({ user }: { user: HeaderUser | null }) {
@@ -40,12 +40,14 @@ export default function HeaderClient({ user }: { user: HeaderUser | null }) {
   const router = useRouter()
   const supabase = createClient()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [tournamentOpen, setTournamentOpen] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [showChangePw, setShowChangePw] = useState(false)
   const [changingPw, setChangingPw] = useState(false)
   const [newPw, setNewPw] = useState('')
   const [confirmPw, setConfirmPw] = useState('')
   const menuRef = useRef<HTMLDivElement>(null)
+  const tournamentRef = useRef<HTMLDivElement>(null)
 
   const handleChangePassword = async () => {
     if (newPw.length < 6) {
@@ -75,6 +77,9 @@ export default function HeaderClient({ user }: { user: HeaderUser | null }) {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false)
       }
+      if (tournamentRef.current && !tournamentRef.current.contains(e.target as Node)) {
+        setTournamentOpen(false)
+      }
     }
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
@@ -82,6 +87,7 @@ export default function HeaderClient({ user }: { user: HeaderUser | null }) {
 
   useEffect(() => {
     setMobileNavOpen(false)
+    setTournamentOpen(false)
   }, [pathname])
 
   const handleLogout = async () => {
@@ -95,6 +101,8 @@ export default function HeaderClient({ user }: { user: HeaderUser | null }) {
     if (href === '/') return pathname === '/'
     return pathname.startsWith(href)
   }
+
+  const isTournamentActive = TOURNAMENT_SUB_ITEMS.some((item) => isActive(item.href))
 
   return (
     <header className="sticky top-0 z-40 border-b border-stone-750 bg-[#171310]/95 shadow-lg shadow-black/40 backdrop-blur-md">
@@ -125,24 +133,78 @@ export default function HeaderClient({ user }: { user: HeaderUser | null }) {
 
         {/* Giữa: Thanh menu ngang (desktop) */}
         <nav className="hidden items-center gap-1 rounded-xl border border-stone-750 bg-stone-900/70 p-1 md:flex">
-          {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-            const active = isActive(href)
-            return (
-              <Link
-                key={href}
-                href={href}
+          <Link
+            href="/"
+            className={cn(
+              'flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition-all',
+              isActive('/')
+                ? 'border border-gold-700/60 bg-gradient-to-b from-gold-600/25 to-gold-800/20 text-gold-400 shadow-sm'
+                : 'border border-transparent text-stone-400 hover:bg-stone-800/80 hover:text-stone-100',
+            )}
+          >
+            <Home className="h-4 w-4" />
+            Trang chủ
+          </Link>
+
+          <Link
+            href="/about"
+            className={cn(
+              'flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition-all',
+              isActive('/about')
+                ? 'border border-gold-700/60 bg-gradient-to-b from-gold-600/25 to-gold-800/20 text-gold-400 shadow-sm'
+                : 'border border-transparent text-stone-400 hover:bg-stone-800/80 hover:text-stone-100',
+            )}
+          >
+            <Info className="h-4 w-4" />
+            Giới thiệu
+          </Link>
+
+          {/* Menu cha: Giải đấu */}
+          <div ref={tournamentRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setTournamentOpen((v) => !v)}
+              className={cn(
+                'flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition-all',
+                isTournamentActive
+                  ? 'border border-gold-700/60 bg-gradient-to-b from-gold-600/25 to-gold-800/20 text-gold-400 shadow-sm'
+                  : 'border border-transparent text-stone-400 hover:bg-stone-800/80 hover:text-stone-100',
+              )}
+            >
+              <Trophy className="h-4 w-4" />
+              Giải đấu
+              <ChevronDown
                 className={cn(
-                  'flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition-all',
-                  active
-                    ? 'bg-gradient-to-b from-gold-600/25 to-gold-800/20 text-gold-400 border border-gold-700/60 shadow-sm'
-                    : 'border border-transparent text-stone-400 hover:bg-stone-800/80 hover:text-stone-100',
+                  'h-3.5 w-3.5 transition-transform',
+                  tournamentOpen && 'rotate-180',
                 )}
-              >
-                <Icon className="h-4 w-4" />
-                {label}
-              </Link>
-            )
-          })}
+              />
+            </button>
+
+            {tournamentOpen && (
+              <div className="absolute left-0 z-50 mt-2 w-64 overflow-hidden rounded-xl border border-stone-750 bg-stone-900 p-1.5 shadow-2xl shadow-black/60">
+                {TOURNAMENT_SUB_ITEMS.map(({ href, label, icon: Icon }) => {
+                  const active = isActive(href)
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      onClick={() => setTournamentOpen(false)}
+                      className={cn(
+                        'flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors',
+                        active
+                          ? 'bg-gold-950/60 text-gold-400'
+                          : 'text-stone-300 hover:bg-stone-800 hover:text-gold-400',
+                      )}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span>{label}</span>
+                    </Link>
+                  )
+                })}
+              </div>
+            )}
+          </div>
         </nav>
 
         {/* Phải: Mobile menu + Dropdown tài khoản */}
@@ -231,29 +293,64 @@ export default function HeaderClient({ user }: { user: HeaderUser | null }) {
         </div>
       </div>
 
-      {/* Menu ngang thu gọn cho mobile */}
+      {/* Menu mobile */}
       {mobileNavOpen && (
-        <nav className="border-t border-stone-800 bg-[#14110e] px-4 py-2.5 md:hidden">
+        <nav className="space-y-2 border-t border-stone-800 bg-[#14110e] px-4 py-3 md:hidden">
           <div className="grid grid-cols-2 gap-2">
-            {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-              const active = isActive(href)
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  onClick={() => setMobileNavOpen(false)}
-                  className={cn(
-                    'flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition-colors',
-                    active
-                      ? 'border-gold-700/70 bg-gold-950/50 text-gold-400'
-                      : 'border-stone-800 bg-stone-900/60 text-stone-300 hover:border-stone-700',
-                  )}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{label}</span>
-                </Link>
-              )
-            })}
+            <Link
+              href="/"
+              onClick={() => setMobileNavOpen(false)}
+              className={cn(
+                'flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition-colors',
+                isActive('/')
+                  ? 'border-gold-700/70 bg-gold-950/50 text-gold-400'
+                  : 'border-stone-800 bg-stone-900/60 text-stone-300',
+              )}
+            >
+              <Home className="h-4 w-4 shrink-0" />
+              Trang chủ
+            </Link>
+            <Link
+              href="/about"
+              onClick={() => setMobileNavOpen(false)}
+              className={cn(
+                'flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition-colors',
+                isActive('/about')
+                  ? 'border-gold-700/70 bg-gold-950/50 text-gold-400'
+                  : 'border-stone-800 bg-stone-900/60 text-stone-300',
+              )}
+            >
+              <Info className="h-4 w-4 shrink-0" />
+              Giới thiệu
+            </Link>
+          </div>
+
+          <div className="rounded-xl border border-stone-800 bg-stone-900/40 p-2">
+            <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[11px] font-bold uppercase tracking-wider text-gold-500">
+              <Trophy className="h-3.5 w-3.5" />
+              Giải đấu
+            </div>
+            <div className="space-y-1">
+              {TOURNAMENT_SUB_ITEMS.map(({ href, label, icon: Icon }) => {
+                const active = isActive(href)
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={() => setMobileNavOpen(false)}
+                    className={cn(
+                      'flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors',
+                      active
+                        ? 'bg-gold-950/60 text-gold-400'
+                        : 'text-stone-300 hover:bg-stone-800',
+                    )}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{label}</span>
+                  </Link>
+                )
+              })}
+            </div>
           </div>
         </nav>
       )}
