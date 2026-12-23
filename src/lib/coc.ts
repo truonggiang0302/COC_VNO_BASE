@@ -333,6 +333,57 @@ export async function fetchCwlGroup(options?: { forceRefresh?: boolean }): Promi
   }
 }
 
+export interface CocWarAttack {
+  attackerTag: string
+  defenderTag: string
+  stars: number
+  destructionPercentage: number
+  order: number
+  duration?: number
+}
+
+export interface CocWarMember {
+  tag: string
+  name: string
+  townhallLevel: number
+  mapPosition: number
+  attacks?: CocWarAttack[]
+}
+
+export interface CocWarClanSide {
+  tag: string
+  name: string
+  members?: CocWarMember[]
+}
+
+export interface CocWar {
+  state: 'notInWar' | 'preparation' | 'inWar' | 'warEnded' | string
+  preparationStartTime?: string
+  startTime?: string
+  endTime?: string
+  clan: CocWarClanSide
+  opponent: CocWarClanSide
+}
+
+export async function fetchCurrentWar(): Promise<{
+  war: CocWar | null
+  error: string | null
+}> {
+  const { clanTag } = getCocConfig()
+  const fresh = await fetchCocEndpoint<CocWar>(`/v1/clans/${encodeCocTag(clanTag)}/currentwar`)
+  if (fresh.data) return { war: fresh.data, error: null }
+  return { war: null, error: fresh.error ?? null }
+}
+
+export async function fetchCwlWar(warTag: string): Promise<{
+  war: CocWar | null
+  error: string | null
+}> {
+  const fresh = await fetchCocEndpoint<CocWar>(`/v1/clanwarleagues/wars/${encodeCocTag(warTag)}`)
+  if (fresh.data) return { war: fresh.data, error: null }
+  return { war: null, error: fresh.error ?? null }
+}
+
 export interface CocAccountOwner {
   id: number
   user_id: string
