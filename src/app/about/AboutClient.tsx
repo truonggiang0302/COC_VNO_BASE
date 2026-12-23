@@ -127,19 +127,9 @@ export default function AboutClient({
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6 sm:py-8">
-      {/* Tiêu đề trang */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="gold-shimmer font-display text-2xl font-black tracking-wide">
-            Giới thiệu Clan & Thành viên
-          </h1>
-          <p className="mt-1 text-xs text-stone-400 sm:text-sm">
-            Dữ liệu trực tiếp từ Clash of Clans API
-            {updatedAt ? ` • Cập nhật lúc ${formatTime(updatedAt)}` : ''}
-          </p>
-        </div>
-
-        {canEdit && (
+      {/* Nút đồng bộ cho Admin */}
+      {canEdit && (
+        <div className="mb-4 flex justify-end">
           <button
             type="button"
             onClick={handleRefresh}
@@ -153,8 +143,8 @@ export default function AboutClient({
             )}
             Đồng bộ ngay
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Cảnh báo lỗi hoặc dữ liệu cũ */}
       {(error || stale) && (
@@ -298,9 +288,6 @@ export default function AboutClient({
               Danh sách thành viên ({filteredMembers.length}
               {clan?.memberList ? `/${clan.memberList.length}` : ''})
             </h3>
-            <p className="mt-0.5 text-xs text-stone-500">
-              Cột <strong className="text-stone-300">Chủ tài khoản</strong> do Admin gắn tag acc CoC trong trang Quản trị (1 user có thể chơi nhiều acc).
-            </p>
           </div>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

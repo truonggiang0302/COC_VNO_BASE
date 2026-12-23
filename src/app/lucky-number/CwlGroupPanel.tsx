@@ -82,18 +82,13 @@ export default function CwlGroupPanel({
             <Crown className="h-6 w-6 text-gold-400" />
             Bảng đấu CWL (Clan War League)
           </h2>
-          <p className="mt-1 text-xs text-stone-400 sm:text-sm">
-            {group ? (
-              <>
-                Mùa <span className="font-mono font-bold text-gold-400">{group.season}</span>
-                {' • '}
-                Trạng thái: <strong className="text-stone-200">{STATE_LABELS[group.state] || group.state}</strong>
-              </>
-            ) : (
-              'Dữ liệu trực tiếp từ Clash of Clans API'
-            )}
-            {updatedAt ? ` • Cập nhật ${formatTime(updatedAt)}` : ''}
-          </p>
+          {group && (
+            <p className="mt-1 text-xs text-stone-400 sm:text-sm">
+              Mùa <span className="font-mono font-bold text-gold-400">{group.season}</span>
+              {' • '}
+              Trạng thái: <strong className="text-stone-200">{STATE_LABELS[group.state] || group.state}</strong>
+            </p>
+          )}
         </div>
 
         {canEdit && (
@@ -120,9 +115,6 @@ export default function CwlGroupPanel({
         <div className="stone-card rounded-2xl p-10 text-center">
           <Crown className="mx-auto mb-3 h-10 w-10 text-stone-600" />
           <h3 className="text-base font-bold text-stone-200">Hiện chưa diễn ra mùa CWL</h3>
-          <p className="mt-1 text-sm text-stone-500">
-            Clan War League chỉ mở dữ liệu trong thời gian diễn ra mùa giải (đầu mỗi tháng).
-          </p>
         </div>
       ) : !group ? (
         <div className="stone-card rounded-2xl p-10 text-center">

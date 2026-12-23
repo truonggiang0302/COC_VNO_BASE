@@ -917,9 +917,6 @@ export default function TeamBattleClient() {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="gold-shimmer font-display text-2xl font-black tracking-wide">Đấu tổ đội</h1>
-          <p className="mt-1 text-sm text-stone-400">
-            {data.format}vs{data.format} • {data.roundsCount} Round • {canEdit ? 'Trọng tài nhập điểm trực tiếp' : 'Xem kết quả trận đấu'}
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="flex items-center gap-1.5 rounded-md border border-stone-750 bg-stone-850 px-3 py-1.5 text-xs text-stone-400">
@@ -1012,18 +1009,11 @@ export default function TeamBattleClient() {
                 <Users className="h-5 w-5" />
                 Đăng ký tham gia giải ({registrations.length} acc)
               </h3>
-              <p className="mt-0.5 text-xs text-stone-400 sm:text-sm">
-                Thành viên chỉ cần đăng ký acc tham gia — Admin sẽ sắp xếp chia đội sau. Sau khi đăng ký <strong className="text-stone-200">không thể tự hủy</strong>.
-              </p>
             </div>
           </div>
 
           {/* Form đăng ký acc của user */}
-          {(data.myAccounts ?? []).length === 0 ? (
-            <p className="mb-4 rounded-xl border border-stone-800 bg-[#171410] px-4 py-3 text-xs text-stone-400 sm:text-sm">
-              Bạn chưa được Admin gắn tag acc Clash of Clans nào. Hãy liên hệ Admin gắn tag trong Quản trị User để đăng ký.
-            </p>
-          ) : myUnregisteredAccounts.length === 0 ? (
+          {(data.myAccounts ?? []).length === 0 ? null : myUnregisteredAccounts.length === 0 ? (
             <p className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-800/70 bg-emerald-950/30 px-4 py-3 text-xs font-semibold text-emerald-300 sm:text-sm">
               <UserCheck className="h-4 w-4 shrink-0" />
               Tất cả {(data.myAccounts ?? []).length} tài khoản CoC của bạn đã đăng ký tham gia giải này.
@@ -1130,14 +1120,9 @@ export default function TeamBattleClient() {
       {/* Cấu hình — chỉ khi setup */}
       {isSetup && (
         <section className="stone-card mb-5 rounded-2xl p-4 sm:p-6">
-          <h3 className="mb-1 flex items-center gap-2 text-base font-extrabold text-gold-400 sm:text-lg">
+          <h3 className="mb-4 flex items-center gap-2 text-base font-extrabold text-gold-400 sm:text-lg">
             <Settings2 className="h-5 w-5" /> Cấu hình giải đấu
           </h3>
-          <p className="mb-4 text-xs text-stone-400 sm:text-sm">
-            {readOnly
-              ? 'Chế độ xem cấu hình — chỉ admin/super_admin mới chỉnh sửa được.'
-              : <>Chọn thể thức, số round và nhập tên đội/thành viên. Bấm <strong className="text-stone-200">Bắt đầu giải đấu</strong> thì cấu hình sẽ khóa cứng, không sửa được nữa.</>}
-          </p>
 
           <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>

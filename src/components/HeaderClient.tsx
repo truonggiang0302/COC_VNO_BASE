@@ -9,7 +9,6 @@ import {
   ChevronDown,
   Crown,
   Home,
-  Info,
   KeyRound,
   Loader2,
   LogOut,
@@ -110,7 +109,7 @@ export default function HeaderClient({ user }: { user: HeaderUser | null }) {
 
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3">
         {/* Trái: Logo */}
-        <Link href="/" className="group flex shrink-0 items-center gap-2.5">
+        <Link href="/about" className="group flex shrink-0 items-center gap-2.5">
           <div className="relative h-10 w-10 transition-transform group-hover:scale-105 sm:h-11 sm:w-11">
             <Image
               src="/logo_vno.png"
@@ -134,19 +133,6 @@ export default function HeaderClient({ user }: { user: HeaderUser | null }) {
         {/* Giữa: Thanh menu ngang (desktop) */}
         <nav className="hidden items-center gap-1 rounded-xl border border-stone-750 bg-stone-900/70 p-1 md:flex">
           <Link
-            href="/"
-            className={cn(
-              'flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition-all',
-              isActive('/')
-                ? 'border border-gold-700/60 bg-gradient-to-b from-gold-600/25 to-gold-800/20 text-gold-400 shadow-sm'
-                : 'border border-transparent text-stone-400 hover:bg-stone-800/80 hover:text-stone-100',
-            )}
-          >
-            <Home className="h-4 w-4" />
-            Trang chủ
-          </Link>
-
-          <Link
             href="/about"
             className={cn(
               'flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition-all',
@@ -155,8 +141,8 @@ export default function HeaderClient({ user }: { user: HeaderUser | null }) {
                 : 'border border-transparent text-stone-400 hover:bg-stone-800/80 hover:text-stone-100',
             )}
           >
-            <Info className="h-4 w-4" />
-            Giới thiệu
+            <Home className="h-4 w-4" />
+            Trang chủ
           </Link>
 
           {/* Menu cha: Giải đấu */}
@@ -296,34 +282,19 @@ export default function HeaderClient({ user }: { user: HeaderUser | null }) {
       {/* Menu mobile */}
       {mobileNavOpen && (
         <nav className="space-y-2 border-t border-stone-800 bg-[#14110e] px-4 py-3 md:hidden">
-          <div className="grid grid-cols-2 gap-2">
-            <Link
-              href="/"
-              onClick={() => setMobileNavOpen(false)}
-              className={cn(
-                'flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition-colors',
-                isActive('/')
-                  ? 'border-gold-700/70 bg-gold-950/50 text-gold-400'
-                  : 'border-stone-800 bg-stone-900/60 text-stone-300',
-              )}
-            >
-              <Home className="h-4 w-4 shrink-0" />
-              Trang chủ
-            </Link>
-            <Link
-              href="/about"
-              onClick={() => setMobileNavOpen(false)}
-              className={cn(
-                'flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition-colors',
-                isActive('/about')
-                  ? 'border-gold-700/70 bg-gold-950/50 text-gold-400'
-                  : 'border-stone-800 bg-stone-900/60 text-stone-300',
-              )}
-            >
-              <Info className="h-4 w-4 shrink-0" />
-              Giới thiệu
-            </Link>
-          </div>
+          <Link
+            href="/about"
+            onClick={() => setMobileNavOpen(false)}
+            className={cn(
+              'flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition-colors',
+              isActive('/about')
+                ? 'border-gold-700/70 bg-gold-950/50 text-gold-400'
+                : 'border-stone-800 bg-stone-900/60 text-stone-300',
+            )}
+          >
+            <Home className="h-4 w-4 shrink-0" />
+            Trang chủ
+          </Link>
 
           <div className="rounded-xl border border-stone-800 bg-stone-900/40 p-2">
             <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[11px] font-bold uppercase tracking-wider text-gold-500">

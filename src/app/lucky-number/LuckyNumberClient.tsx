@@ -274,15 +274,6 @@ export default function LuckyNumberClient() {
           <Dices className="h-8 w-8 text-gold-400" />
           Đăng ký số may mắn CWL
         </h1>
-        <p className="mt-2 text-sm text-stone-400">
-          Chọn tối đa <span className="text-gold-400">20 số</span> (1–99). Hai thành viên có số sát
-          nhất với 2 con số may mắn của Admin sẽ trúng giải!
-          {data && (
-            <span className="ml-2 text-stone-500">
-              (Tháng <span className="font-mono">{data.month}</span>)
-            </span>
-          )}
-        </p>
         {closed && (
           <div className="mt-3 inline-flex items-center gap-2 rounded-md border border-red-800 bg-red-950/50 px-4 py-1.5 text-sm text-red-400">
             <Lock className="h-4 w-4" />
@@ -491,10 +482,6 @@ export default function LuckyNumberClient() {
                     Lưu cấu hình
                   </button>
                 </div>
-                <p className="mt-2 text-xs text-stone-500">
-                  Hiện tại: <span className="text-gold-400">{winnerSlots}</span> người trúng giải.
-                  Nếu nhiều người hòa khoảng cách nhau thì tất cả đều trúng.
-                </p>
 
                 {/* Kết quả hiện tại (nếu có) */}
                 {lastWinningNumber && (
@@ -521,9 +508,6 @@ export default function LuckyNumberClient() {
                     {closed ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
                     {closed ? 'Mở lại đăng ký' : 'Đóng đăng ký'}
                   </button>
-                  <p className="mt-2 text-xs text-stone-500">
-                    Sau khi đóng, thành viên chỉ xem được, không chọn/sửa số được nữa.
-                  </p>
                 </div>
 
                 {/* Reset (super_admin) */}
@@ -536,9 +520,6 @@ export default function LuckyNumberClient() {
                       <Trash2 className="h-4 w-4" />
                       Xóa dữ liệu tháng này
                     </button>
-                    <p className="mt-2 text-xs text-stone-500">
-                      Xóa toàn bộ lượt chọn + trạng thái của tháng {data?.month}. Bắt đầu lại từ đầu.
-                    </p>
                   </div>
                 )}
               </div>

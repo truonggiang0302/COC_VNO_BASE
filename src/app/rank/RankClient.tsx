@@ -246,10 +246,6 @@ export default function RankClient() {
             <Trophy className="h-6 w-6 text-gold-400" />
             Giải đấu Rank
           </h1>
-          <p className="mt-1 text-xs text-stone-400 sm:text-sm">
-            So đọ theo <strong className="text-stone-200">tổng cúp hiện tại cao nhất</strong> trong từng bảng
-            {data.updatedAt ? ` • Đồng bộ lúc ${formatTime(data.updatedAt)}` : ''}
-          </p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -353,11 +349,7 @@ export default function RankClient() {
           Đăng ký tham gia giải Rank
         </h2>
 
-        {data.myAccounts.length === 0 ? (
-          <p className="text-sm text-stone-400">
-            Tài khoản của bạn chưa được Admin gắn tag acc Clash of Clans nào. Hãy liên hệ Admin để gắn tag trước khi đăng ký.
-          </p>
-        ) : unregisteredAccounts.length === 0 ? (
+        {data.myAccounts.length === 0 ? null : unregisteredAccounts.length === 0 ? (
           <p className="flex items-center gap-2 text-sm text-emerald-300">
             <CheckCircle2 className="h-4 w-4" />
             Tất cả {data.myAccounts.length} tài khoản CoC của bạn đã đăng ký tham gia giải Rank.
@@ -409,9 +401,6 @@ export default function RankClient() {
                 Đăng ký ngay
               </button>
             </div>
-            <p className="text-xs text-stone-500 sm:col-span-12">
-              Lưu ý: Acc đăng ký phải có mức rank nằm trong khoảng của bảng đã chọn. Sau khi đăng ký bạn <strong className="text-stone-300">không thể tự hủy</strong> — liên hệ Admin nếu cần gỡ khỏi bảng.
-            </p>
           </form>
         )}
       </section>
