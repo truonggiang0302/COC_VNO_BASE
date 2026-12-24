@@ -27,13 +27,17 @@ function formatStarsIcon(stars: number): string {
 }
 
 function formatAttackMessage(
+  warType: 'cwl' | 'classic',
+  isMySide: boolean,
   attackerName: string,
   defenderName: string,
   stars: number,
   destructionPct: number,
 ): string {
   const pct = Math.round(destructionPct)
-  return `${attackerName} vừa tấn công nhà ${defenderName} được ${formatStarsIcon(stars)} (${pct}%)`
+  const header = warType === 'cwl' ? '🏆 CWL' : '⚔️ WAR'
+  const sideIcon = isMySide ? '🟢' : '🔴'
+  return `${header}\n${sideIcon} ${attackerName} vừa tấn công nhà ${defenderName} được ${formatStarsIcon(stars)} (${pct}%)`
 }
 
 function collectWarNotifications(
@@ -70,7 +74,7 @@ function collectWarNotifications(
         warType,
         warTag,
         order: atk.order,
-        text: formatAttackMessage(attackerName, defenderName, atk.stars, atk.destructionPercentage),
+        text: formatAttackMessage(warType, true, attackerName, defenderName, atk.stars, atk.destructionPercentage),
       })
     }
   }
@@ -91,7 +95,7 @@ function collectWarNotifications(
           warType,
           warTag,
           order: atk.order,
-          text: formatAttackMessage(attackerName, defenderName, atk.stars, atk.destructionPercentage),
+          text: formatAttackMessage(warType, false, attackerName, defenderName, atk.stars, atk.destructionPercentage),
         })
       }
     }
