@@ -17,6 +17,40 @@ interface PendingNotification {
   warTag: string
   order: number
   text: string
+  isHeader?: boolean
+  onlyWithNewAttacks?: boolean
+}
+
+function formatCocDateVN(raw?: string): string | null {
+  if (!raw) return null
+  const m = raw.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})/)
+  if (!m) return null
+  const iso = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}.000Z`
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return null
+  const parts = new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+  }).formatToParts(date)
+  const day = parts.find((p) => p.type === 'day')?.value
+  const month = parts.find((p) => p.type === 'month')?.value
+  return day && month ? `${day}/${month}` : null
+}
+
+function formatWarHeaderMessage(
+  warType: 'cwl' | 'classic',
+  enemyName: string,
+  options?: { roundNumber?: number; startTime?: string },
+): string {
+  if (warType === 'cwl') {
+    const roundLabel = options?.roundNumber ? `Ngày ${options.roundNumber} ` : ''
+    return `━━━ 🏆 CWL • ${roundLabel}vs ${enemyName} ━━━`
+  }
+  const dateStr = formatCocDateVN(options?.startTime)
+  return dateStr
+    ? `━━━ ⚔️ WAR • vs ${enemyName} (${dateStr}) ━━━`
+    : `━━━ ⚔️ WAR • vs ${enemyName} ━━━`
 }
 
 function formatStarsIcon(stars: number): string {
@@ -45,6 +79,7 @@ function collectWarNotifications(
   warType: 'cwl' | 'classic',
   warTag: string,
   myClanTag: string,
+  roundNumber?: number,
 ): PendingNotification[] {
   if (war.state !== 'inWar' && war.state !== 'warEnded') return []
 
@@ -57,6 +92,21 @@ function collectWarNotifications(
   ;(enemySide.members ?? []).forEach((m) => nameByTag.set(normalizeCocTag(m.tag), m.name))
 
   const out: PendingNotification[] = []
+
+  // Tin nhắn ngăn cách mở trận (chỉ bắn 1 lần mỗi trận)
+  const enemyName = enemySide.name?.trim() || enemySide.tag
+  out.push({
+    attackKey: `${warType}:${warTag}:header`,
+    warType,
+    warTag,
+    order: -1,
+    text: formatWarHeaderMessage(warType, enemyName, {
+      roundNumber,
+      startTime: war.startTime,
+    }),
+    isHeader: true,
+    onlyWithNewAttacks: war.state === 'warEnded',
+  })
 
   // Phe ta
   for (const member of mySide.members ?? []) {
@@ -160,12 +210,18 @@ export async function GET(request: Request) {
   // 2) Quét CWL (phe ta: tất cả | phe địch: 1★ và 2★)
   const cwlGroupRes = await fetchCwlGroup()
   if (cwlGroupRes.group) {
-    const warTags = cwlGroupRes.group.rounds
-      .flatMap((r) => r.warTags)
-      .filter((t) => t && t !== '#0')
+    const warEntries = cwlGroupRes.group.rounds.flatMap((r, idx) =>
+      r.warTags
+        .filter((t) => t && t !== '#0')
+        .map((tag) => ({ tag, roundNumber: idx + 1 })),
+    )
 
     // Chỉ lấy các trận đang đánh có Clan mình tham gia
-    const warResults = await Promise.all(warTags.map((tag) => fetchCwlWar(tag).then((r) => ({ tag, ...r }))))
+    const warResults = await Promise.all(
+      warEntries.map(({ tag, roundNumber }) =>
+        fetchCwlWar(tag).then((r) => ({ tag, roundNumber, ...r })),
+      ),
+    )
     for (const item of warResults) {
       if (!item.war) continue
       const involvesUs =
@@ -173,7 +229,7 @@ export async function GET(request: Request) {
         normalizeCocTag(item.war.opponent.tag) === clanTag
       if (!involvesUs) continue
       if (item.war.state !== 'inWar' && item.war.state !== 'warEnded') continue
-      candidates.push(...collectWarNotifications(item.war, 'cwl', item.tag, clanTag))
+      candidates.push(...collectWarNotifications(item.war, 'cwl', item.tag, clanTag, item.roundNumber))
     }
   } else if (cwlGroupRes.error) {
     errors.push(`cwl: ${cwlGroupRes.error}`)
@@ -191,7 +247,18 @@ export async function GET(request: Request) {
     .in('attack_key', keys)
 
   const sentSet = new Set((alreadySent ?? []).map((r) => r.attack_key as string))
-  const toSend = candidates.filter((c) => !sentSet.has(c.attackKey))
+  const warsWithNewAttacks = new Set(
+    candidates
+      .filter((c) => !c.isHeader && !sentSet.has(c.attackKey))
+      .map((c) => `${c.warType}:${c.warTag}`),
+  )
+  const toSend = candidates.filter((c) => {
+    if (sentSet.has(c.attackKey)) return false
+    if (c.isHeader && c.onlyWithNewAttacks) {
+      return warsWithNewAttacks.has(`${c.warType}:${c.warTag}`)
+    }
+    return true
+  })
 
   let sentCount = 0
   for (const item of toSend) {
