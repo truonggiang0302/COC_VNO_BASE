@@ -43,6 +43,7 @@ function formatLastActive(iso?: string | null): { label: string; full: string } 
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return { label: 'Chưa ghi nhận', full: '' }
   const full = d.toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
     hour: '2-digit',
     minute: '2-digit',
     day: '2-digit',
@@ -56,7 +57,10 @@ function formatLastActive(iso?: string | null): { label: string; full: string } 
   if (diffHour < 24) return { label: `${diffHour} giờ trước`, full }
   const diffDay = Math.floor(diffHour / 24)
   if (diffDay < 7) return { label: `${diffDay} ngày trước`, full }
-  return { label: d.toLocaleDateString('vi-VN'), full }
+  return {
+    label: d.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
+    full,
+  }
 }
 
 export default function UserManage() {

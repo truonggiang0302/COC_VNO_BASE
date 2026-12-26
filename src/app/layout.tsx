@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { Toaster } from 'react-hot-toast'
+import ActivityTracker from '@/components/ActivityTracker'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -21,6 +22,7 @@ export default function RootLayout({
   return (
     <html lang="vi" className="dark">
       <body className="min-h-screen antialiased">
+        <ActivityTracker />
         {children}
         <Toaster
           position="bottom-right"
