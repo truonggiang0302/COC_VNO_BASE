@@ -45,12 +45,12 @@ function formatWarHeaderMessage(
 ): string {
   if (warType === 'cwl') {
     const roundLabel = options?.roundNumber ? `Ngày ${options.roundNumber} ` : ''
-    return `━━━ 🏆 CWL • ${roundLabel}vs ${enemyName} ━━━`
+    return `━━━ 🏆 CWL • ${roundLabel}vs ${enemyName} đang bắt đầu ━━━`
   }
   const dateStr = formatCocDateVN(options?.startTime)
   return dateStr
-    ? `━━━ ⚔️ WAR • vs ${enemyName} (${dateStr}) ━━━`
-    : `━━━ ⚔️ WAR • vs ${enemyName} ━━━`
+    ? `━━━ ⚔️ WAR • vs ${enemyName} (${dateStr}) đang bắt đầu ━━━`
+    : `━━━ ⚔️ WAR • vs ${enemyName} đang bắt đầu ━━━`
 }
 
 function formatStarsIcon(stars: number): string {
@@ -60,8 +60,45 @@ function formatStarsIcon(stars: number): string {
   return '0⭐'
 }
 
+const MY_SIDE_QUIPS = {
+  threeStar: [
+    'Đẳng cấp! 🔥',
+    'Dọn sạch không tì vết! 💪',
+    'Quá mượt, 10 điểm không có nhưng! 😎',
+    'Nhà địch bay màu trong nốt nhạc! 💥',
+  ],
+  twoStarHigh: [
+    'Tiếc đứt ruột, thiếu đúng 1 hơi! 😭',
+    '9x% 2 sao — đặc sản làng mình! 🤣',
+    'Hết giờ đúng lúc thế tráng sĩ? 😂',
+  ],
+  twoStarLow: [
+    'Lại 2 sao rồi, về uống nước đi tráng sĩ! 😂',
+    'Nhường anh em dọn hộ à? 😏',
+    'Suýt thì 3 sao... mà thôi! 🤣',
+  ],
+  oneStar: [
+    'Nho củ hôm nay ngon quá ha 🤣',
+    'Làm quả hòn dái to tướng 🤣',
+    'Ôi ! Lại quả nho chỉm rồi 🤣',
+  ],
+  zeroStar: [
+    'Đi dạo ngắm cảnh nhà địch à tráng sĩ? 💀',
+  ],
+}
+
+function pickRandom(items: string[]): string {
+  return items[Math.floor(Math.random() * items.length)]
+}
+
+function getMySideQuip(stars: number, pct: number): string {
+  if (stars === 3) return pickRandom(MY_SIDE_QUIPS.threeStar)
+  if (stars === 2) return pickRandom(pct >= 90 ? MY_SIDE_QUIPS.twoStarHigh : MY_SIDE_QUIPS.twoStarLow)
+  if (stars === 1) return pickRandom(MY_SIDE_QUIPS.oneStar)
+  return pickRandom(MY_SIDE_QUIPS.zeroStar)
+}
+
 function formatAttackMessage(
-  warType: 'cwl' | 'classic',
   isMySide: boolean,
   attackerName: string,
   defenderName: string,
@@ -69,9 +106,9 @@ function formatAttackMessage(
   destructionPct: number,
 ): string {
   const pct = Math.round(destructionPct)
-  const header = warType === 'cwl' ? '🏆 CWL' : '⚔️ WAR'
   const sideIcon = isMySide ? '🟢' : '🔴'
-  return `${header}\n${sideIcon} ${attackerName} vừa tấn công nhà ${defenderName} được ${formatStarsIcon(stars)} (${pct}%)`
+  const base = `${sideIcon} ${attackerName} vừa tấn công nhà ${defenderName} được ${formatStarsIcon(stars)} (${pct}%)`
+  return isMySide ? `${base} — ${getMySideQuip(stars, pct)}` : base
 }
 
 function collectWarNotifications(
@@ -111,8 +148,8 @@ function collectWarNotifications(
   // Phe ta
   for (const member of mySide.members ?? []) {
     for (const atk of member.attacks ?? []) {
-      // War thường: phe ta chỉ bắn 1★ và 2★. CWL: phe ta bắn tất cả (0/1/2/3★).
-      if (warType === 'classic' && atk.stars !== 1 && atk.stars !== 2) continue
+      // War thường: phe ta bắn mọi trận tạch (0★, 1★, 2★). CWL: phe ta bắn tất cả (0/1/2/3★).
+      if (warType === 'classic' && atk.stars === 3) continue
 
       const attackerTag = normalizeCocTag(atk.attackerTag)
       const defenderTag = normalizeCocTag(atk.defenderTag)
@@ -124,7 +161,7 @@ function collectWarNotifications(
         warType,
         warTag,
         order: atk.order,
-        text: formatAttackMessage(warType, true, attackerName, defenderName, atk.stars, atk.destructionPercentage),
+        text: formatAttackMessage(true, attackerName, defenderName, atk.stars, atk.destructionPercentage),
       })
     }
   }
@@ -145,7 +182,7 @@ function collectWarNotifications(
           warType,
           warTag,
           order: atk.order,
-          text: formatAttackMessage(warType, false, attackerName, defenderName, atk.stars, atk.destructionPercentage),
+          text: formatAttackMessage(false, attackerName, defenderName, atk.stars, atk.destructionPercentage),
         })
       }
     }
